@@ -86,7 +86,9 @@ export class ExponentHelper {
         return Promise.all([XDL.getXDLPackage(), XDL.getMetroConfigPackage()]);
     }
 
-    public async configureExponentEnvironment(): Promise<void> {
+    public async configureExponentEnvironment(
+        includeBareExpoProjects: boolean = false,
+    ): Promise<void> {
         await this.lazilyInitialize();
         this.logger.logStream(
             localize("CheckingIfThisIsExpoApp", "Checking if this is an Expo app."),
@@ -103,7 +105,9 @@ export class ExponentHelper {
             );
         }
 
-        const isExpo = await this.isExpoManagedApp(true);
+        const isExpo = includeBareExpoProjects
+            ? await this.appHasExpoInstalled()
+            : await this.isExpoManagedApp(true);
         if (!isExpo) {
             if (!(await this.appHasExpoInstalled())) {
                 // Expo requires expo package to be installed inside RN application in order to be able to run it

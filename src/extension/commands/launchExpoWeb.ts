@@ -24,7 +24,7 @@ export class launchExpoWeb extends Command {
         assert(this.project);
         const expoHelper = this.project.getExponentHelper();
         logger.info(localize("CheckExpoEnvironment", "Checking Expo project environment."));
-        const isExpo = await expoHelper.isExpoManagedApp(true);
+        const isExpo = await expoHelper.appHasExpoInstalled();
         if (!isExpo) {
             logger.info(localize("NotAnExpoProject", "This is not an Expo project."));
             return;
