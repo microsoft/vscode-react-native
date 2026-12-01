@@ -1433,7 +1433,7 @@
         "execa": "5.1.1",
         "extract-opts": "2.2.0",
         "flatten-source-map": "0.0.2",
-        "glob": ">=10.5.0",
+        "glob": ">=14.0.6",
         "ip-address": "^10.7.4",
         "js-base64": "3.6.0",
         "json5": "^1.0.2",
