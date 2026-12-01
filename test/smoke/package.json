@@ -18,7 +18,7 @@
     "ansi-styles": "^6.2.1",
     "js-yaml": "4.3.2",
     "jszip": "3.10.1",
-    "minimatch": "^10.2.4",
+    "minimatch": "^11.0.9",
     "mkdirp": "^3.0.1",
     "mocha": "11.7.2",
     "mocha-junit-reporter": "2.2.1",
@@ -35,6 +35,8 @@
   },
   "overrides": {
     "brace-expansion": "5.0.12",
+    "glob": "^14.0.6",
+    "minimatch": "$minimatch",
     "serialize-javascript": "https://codeload.github.com/yahoo/serialize-javascript/tar.gz/4d36b828f7c1c6a1f0de9ef932fefadcca0edace"
   }
 }
