@@ -67,6 +67,7 @@ export class PromiseUtil {
         timeout?: number,
     ): Promise<T | null> {
         return new Promise(async (resolve, reject) => {
+            let settled = false;
             let rejectTimeout: NodeJS.Timeout | undefined;
             // eslint-disable-next-line prefer-const
             let сheckInterval: NodeJS.Timeout | undefined;
@@ -80,6 +81,7 @@ export class PromiseUtil {
             }
 
             const cleanup = () => {
+                settled = true;
                 if (rejectTimeout) {
                     clearTimeout(rejectTimeout);
                 }
@@ -91,20 +93,25 @@ export class PromiseUtil {
             const tryToResolve = async (): Promise<boolean> => {
                 try {
                     const result = await condition();
+                    if (settled) {
+                        return false;
+                    }
                     if (result) {
                         cleanup();
                         resolve(result);
                     }
                     return !!result;
                 } catch (err) {
-                    cleanup();
-                    reject(err);
+                    if (!settled) {
+                        cleanup();
+                        reject(err);
+                    }
                     return false;
                 }
             };
 
             const resolved = await tryToResolve();
-            if (resolved) {
+            if (resolved || settled) {
                 return;
             }
 
