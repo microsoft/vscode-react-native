@@ -52,7 +52,6 @@ export class DebugConfigProvider extends BaseConfigProvider {
                     state.config.platform === PlatformType.iOS &&
                     state.config.type === DEBUG_TYPES.REACT_NATIVE_DIRECT
                 ) {
-                    this.maxStepCount = 3;
                     return async () => {
                         await this.configureUseHermesEngine(input, state.config);
                         // Direct iOS debugging using ios-webkit-debug-proxy is supported
@@ -113,12 +112,7 @@ export class DebugConfigProvider extends BaseConfigProvider {
         config: Partial<ILaunchRequestArgs>,
     ): Promise<InputStep<DebugConfigurationState> | void> {
         delete config.useHermesEngine;
-        await this.configurationProviderHelper.shouldUseHermesEngine(
-            input,
-            config,
-            3,
-            this.maxStepCount,
-        );
+        await this.configurationProviderHelper.shouldUseHermesEngine(input, config, 3, 3);
         if (config.useHermesEngine) {
             delete config.useHermesEngine;
         }
