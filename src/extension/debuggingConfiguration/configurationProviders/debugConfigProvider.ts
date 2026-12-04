@@ -53,13 +53,16 @@ export class DebugConfigProvider extends BaseConfigProvider {
                     state.config.type === DEBUG_TYPES.REACT_NATIVE_DIRECT
                 ) {
                     this.maxStepCount = 3;
-                    await this.configureUseHermesEngine(input, state.config);
-                    // Direct iOS debugging using ios-webkit-debug-proxy is supported
-                    // only with applications running on the device
-                    if (state.config.useHermesEngine === false) {
-                        state.config.target = "device";
-                    }
+                    return async () => {
+                        await this.configureUseHermesEngine(input, state.config);
+                        // Direct iOS debugging using ios-webkit-debug-proxy is supported
+                        // only with applications running on the device
+                        if (state.config.useHermesEngine === false) {
+                            state.config.target = "device";
+                        }
+                    };
                 }
+                return;
             };
         } else if (state.config.platform === PlatformType.Exponent) {
             return async () => {
