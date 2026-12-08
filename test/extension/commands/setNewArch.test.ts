@@ -44,6 +44,7 @@ suite("setNewArchCommand", function () {
             debug: Sinon.stub(),
         },
     ) {
+        const showWarningMessage = Sinon.stub();
         class FakeFileSystem {
             public writeFile = writeFileStub;
         }
@@ -62,6 +63,7 @@ suite("setNewArchCommand", function () {
             vscode: {
                 window: {
                     showQuickPick: showQuickPickStub,
+                    showWarningMessage,
                 },
             },
             "../../common/node/fileSystem": {
@@ -88,6 +90,7 @@ suite("setNewArchCommand", function () {
         return {
             SetNewArch: module.SetNewArch,
             logger,
+            showWarningMessage,
         };
     }
 
@@ -106,6 +109,53 @@ suite("setNewArchCommand", function () {
     teardown(function () {
         removeDirRecursive(tempDir);
     });
+
+    for (const { platform, version, useInstalledVersion } of [
+        { platform: "Android", version: "0.82.0", useInstalledVersion: false },
+        { platform: "iOS", version: "0.83.0", useInstalledVersion: true },
+    ]) {
+        test(`should warn without disabling the New Architecture on ${platform} with React Native ${version}`, async function () {
+            const platformDir = path.join(tempDir, platform.toLowerCase());
+            fs.mkdirSync(platformDir);
+            fs.writeFileSync(
+                path.join(platformDir, platform === "Android" ? "gradle.properties" : "Podfile"),
+                "",
+            );
+            fs.writeFileSync(
+                path.join(tempDir, "package.json"),
+                JSON.stringify({
+                    dependencies: { "react-native": useInstalledVersion ? "0.81.0" : version },
+                }),
+            );
+            if (useInstalledVersion) {
+                const packageDir = path.join(tempDir, "node_modules", "react-native");
+                fs.mkdirSync(packageDir, { recursive: true });
+                fs.writeFileSync(
+                    path.join(packageDir, "package.json"),
+                    JSON.stringify({ version }),
+                );
+            }
+            const showQuickPickStub = Sinon.stub();
+            showQuickPickStub.onFirstCall().returns(Promise.resolve(platform));
+            showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+            const writeFileStub = Sinon.stub().returns(Promise.resolve());
+            const spawnStub = Sinon.stub().returns(Promise.resolve());
+            const { SetNewArch, showWarningMessage } = createCommandModule(
+                showQuickPickStub,
+                writeFileStub,
+                spawnStub,
+            );
+
+            await runCommand(SetNewArch);
+
+            assert.strictEqual(showWarningMessage.calledOnce, true);
+            assert.ok(
+                /0\.82.*require the New Architecture/.test(showWarningMessage.firstCall.args[0]),
+            );
+            assert.strictEqual(writeFileStub.called, false);
+            assert.strictEqual(spawnStub.called, false);
+        });
+    }
 
     test("should update existing Android newArchEnabled property", async function () {
         const androidPath = path.join(tempDir, "android");
@@ -131,6 +181,10 @@ suite("setNewArchCommand", function () {
     });
 
     test("should append missing Android newArchEnabled property", async function () {
+        fs.writeFileSync(
+            path.join(tempDir, "package.json"),
+            JSON.stringify({ dependencies: { "react-native": "0.81.0" } }),
+        );
         const androidPath = path.join(tempDir, "android");
         const gradleFilePath = path.join(androidPath, "gradle.properties");
         fs.mkdirSync(androidPath, { recursive: true });

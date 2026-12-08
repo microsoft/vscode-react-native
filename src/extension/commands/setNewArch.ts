@@ -4,15 +4,24 @@
 import assert = require("assert");
 import * as path from "path";
 import * as fs from "fs";
+import * as semver from "semver";
 import * as vscode from "vscode";
+import * as nls from "vscode-nls";
 import { ErrorHelper } from "../../common/error/errorHelper";
 import { InternalErrorCode } from "../../common/error/internalErrorCode";
+import { getNodeModulesInFolderHierarchy } from "../../common/extensionHelper";
 import { FileSystem } from "../../common/node/fileSystem";
+import { ProjectVersionHelper } from "../../common/projectVersionHelper";
 import { OutputChannelLogger } from "../log/OutputChannelLogger";
 import { CommandExecutor } from "../../common/commandExecutor";
 import { AppLauncher } from "../appLauncher";
 import { Command } from "./util/command";
 
+nls.config({
+    messageFormat: nls.MessageFormat.bundle,
+    bundleFormat: nls.BundleFormat.standalone,
+})();
+const localize = nls.loadMessageBundle();
 const logger = OutputChannelLogger.getMainChannel();
 
 export class SetNewArch extends Command {
@@ -33,6 +42,22 @@ export class SetNewArch extends Command {
         const projectRoot = this.project.getPackager().getProjectPath();
 
         if (isNewArchEnabled === undefined) return;
+        if (isNewArchEnabled === "false" && projectRoot) {
+            const { reactNativeVersion } = await ProjectVersionHelper.getReactNativeVersions(
+                projectRoot,
+                undefined,
+                getNodeModulesInFolderHierarchy(projectRoot) ?? projectRoot,
+            );
+            if (semver.valid(reactNativeVersion) && semver.gte(reactNativeVersion, "0.82.0")) {
+                void vscode.window.showWarningMessage(
+                    localize(
+                        "NewArchitectureCannotBeDisabled",
+                        "React Native 0.82 and later require the New Architecture. No settings were changed.",
+                    ),
+                );
+                return;
+            }
+        }
         if (type === "iOS") {
             if (!projectRoot) {
                 logger.warning("Project root not found");
