@@ -1,7 +1,7 @@
 {
     "name": "vscode-react-native",
     "displayName": "React Native Tools",
-    "version": "1.14.2",
+    "version": "1.14.3",
     "private": true,
     "publisher": "msjsdiag",
     "icon": "resources/images/icon.png",
@@ -1433,7 +1433,7 @@
         "execa": "5.1.1",
         "extract-opts": "2.2.0",
         "flatten-source-map": "0.0.2",
-        "glob": ">=10.5.0",
+        "glob": "^14.0.6",
         "ip-address": "^10.7.4",
         "js-base64": "3.6.0",
         "json5": "^1.0.2",
@@ -1456,7 +1456,7 @@
         "vscode-cdp-proxy": "0.2.0",
         "vscode-extension-telemetry": "0.4.5",
         "vscode-nls": "4.1.2",
-        "ws": "7.5.11"
+        "ws": "7.5.14"
     },
     "devDependencies": {
         "@mixer/parallel-prettier": "^2.0.1",
@@ -1539,10 +1539,19 @@
     "overrides": {
         "@azure/msal-node": "7.1.0",
         "@babel/core": "7.29.6",
+        "@vscode/vsce@^3.9.2": {
+            "glob": "$glob"
+        },
         "brace-expansion": "5.0.12",
+        "cross-spawn@>=7 <8": "https://codeload.github.com/moxystudio/node-cross-spawn/tar.gz/9bfd202a902078177b7e80d5eed4514ee6efc2d0",
         "decode-uri-component": "0.5.0",
         "fast-uri": "3.1.9",
+        "glob@>=9 <14": "^14.0.6",
         "js-yaml": "4.3.2",
+        "minimatch@>=7 <12": "^11.0.8",
+        "mocha@^11.7.5": {
+            "glob": "$glob"
+        },
         "serialize-javascript": "https://codeload.github.com/yahoo/serialize-javascript/tar.gz/4d36b828f7c1c6a1f0de9ef932fefadcca0edace",
         "mochawesome": {
             "uuid": "11.1.1"

@@ -2,13 +2,20 @@
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 
 import assert = require("assert");
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import Sinon = require("sinon");
 import proxyquire = require("proxyquire");
 import { PlatformType } from "../../../src/extension/launchArgs";
+import { ExponentHelper } from "../../../src/extension/exponent/exponentHelper";
+import { ExponentPlatform } from "../../../src/extension/exponent/exponentPlatform";
+import { Packager } from "../../../src/common/packager";
+import { rimrafAsync } from "../../common/utils";
 
 suite("launchExpoWebCommand", function () {
-    function createCommandModule(isExpo: boolean) {
-        const isExpoManagedAppStub = Sinon.stub().returns(Promise.resolve(isExpo));
+    function createCommandModule(isExpo: boolean, expoHelper?: ExponentHelper) {
+        const appHasExpoInstalledStub = Sinon.stub().returns(Promise.resolve(isExpo));
         const packager = { name: "packager" };
         const getPackagerStub = Sinon.stub().returns(packager);
         const runOptions = { platform: PlatformType.ExpoWeb };
@@ -53,7 +60,7 @@ suite("launchExpoWebCommand", function () {
         }) as typeof import("../../../src/extension/commands/launchExpoWeb");
 
         const project = {
-            getExponentHelper: () => ({ isExpoManagedApp: isExpoManagedAppStub }),
+            getExponentHelper: () => expoHelper || { appHasExpoInstalled: appHasExpoInstalledStub },
             getPackager: getPackagerStub,
         };
 
@@ -62,7 +69,7 @@ suite("launchExpoWebCommand", function () {
             project,
             packager,
             runOptions,
-            isExpoManagedAppStub,
+            appHasExpoInstalledStub,
             getPackagerStub,
             getRunOptionsStub,
             platformConstructorStub,
@@ -75,7 +82,7 @@ suite("launchExpoWebCommand", function () {
         const {
             launchExpoWeb,
             project,
-            isExpoManagedAppStub,
+            appHasExpoInstalledStub,
             getPackagerStub,
             getRunOptionsStub,
             platformConstructorStub,
@@ -85,7 +92,7 @@ suite("launchExpoWebCommand", function () {
 
         await command.baseFn();
 
-        assert.strictEqual(isExpoManagedAppStub.calledWithExactly(true), true);
+        assert.strictEqual(appHasExpoInstalledStub.calledWithExactly(), true);
         assert.strictEqual(getRunOptionsStub.called, false);
         assert.strictEqual(getPackagerStub.called, false);
         assert.strictEqual(platformConstructorStub.called, false);
@@ -97,7 +104,7 @@ suite("launchExpoWebCommand", function () {
             project,
             packager,
             runOptions,
-            isExpoManagedAppStub,
+            appHasExpoInstalledStub,
             getPackagerStub,
             getRunOptionsStub,
             platformConstructorStub,
@@ -109,7 +116,7 @@ suite("launchExpoWebCommand", function () {
 
         await command.baseFn();
 
-        assert.strictEqual(isExpoManagedAppStub.calledWithExactly(true), true);
+        assert.strictEqual(appHasExpoInstalledStub.calledWithExactly(), true);
         assert.strictEqual(
             getRunOptionsStub.calledWithExactly(project, PlatformType.ExpoWeb),
             true,
@@ -150,7 +157,7 @@ suite("launchExpoWebCommand", function () {
             const {
                 launchExpoWeb,
                 project,
-                isExpoManagedAppStub,
+                appHasExpoInstalledStub,
                 platformConstructorStub,
                 beforeStartPackagerStub,
                 startPackagerStub,
@@ -160,7 +167,7 @@ suite("launchExpoWebCommand", function () {
             const failure = new Error(`Failed during ${stage}`);
             let failingStub = startPackagerStub;
             if (stage === "environment check") {
-                failingStub = isExpoManagedAppStub;
+                failingStub = appHasExpoInstalledStub;
             } else if (stage === "environment preparation") {
                 failingStub = beforeStartPackagerStub;
             }
@@ -171,6 +178,135 @@ suite("launchExpoWebCommand", function () {
             assert.strictEqual(platformConstructorStub.called, stage !== "environment check");
             assert.strictEqual(beforeStartPackagerStub.called, stage !== "environment check");
             assert.strictEqual(startPackagerStub.called, stage === "packager startup");
+        });
+    }
+
+    for (const nativeProject of ["android", "ios"]) {
+        test(`should launch an Expo project containing a native ${nativeProject} project`, async function () {
+            const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "expo-web-"));
+            try {
+                fs.writeFileSync(
+                    path.join(projectRoot, "package.json"),
+                    JSON.stringify(
+                        nativeProject === "android"
+                            ? { dependencies: { expo: "~49.0.0" } }
+                            : { devDependencies: { expo: "~49.0.0" } },
+                    ),
+                );
+                fs.mkdirSync(path.join(projectRoot, nativeProject));
+                if (nativeProject === "android") {
+                    fs.writeFileSync(path.join(projectRoot, "android", "build.gradle"), "");
+                } else {
+                    fs.mkdirSync(path.join(projectRoot, "ios", "App.xcodeproj"));
+                }
+
+                const expoHelper = new ExponentHelper(projectRoot, projectRoot);
+                assert.strictEqual(await expoHelper.isExpoManagedApp(), false);
+                const { launchExpoWeb, project, startPackagerStub } = createCommandModule(
+                    true,
+                    expoHelper,
+                );
+                const command = launchExpoWeb.formInstance();
+                (command as any).project = project;
+
+                await command.baseFn();
+
+                assert.strictEqual(startPackagerStub.calledOnce, true);
+            } finally {
+                await rimrafAsync(projectRoot, {});
+            }
+        });
+    }
+
+    test("should reject a native project without an Expo dependency", async function () {
+        const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "expo-web-"));
+        try {
+            fs.writeFileSync(path.join(projectRoot, "package.json"), JSON.stringify({}));
+            fs.mkdirSync(path.join(projectRoot, "android"));
+            fs.writeFileSync(path.join(projectRoot, "android", "build.gradle"), "");
+            const expoHelper = new ExponentHelper(projectRoot, projectRoot);
+            const { launchExpoWeb, project, startPackagerStub } = createCommandModule(
+                false,
+                expoHelper,
+            );
+            const command = launchExpoWeb.formInstance();
+            (command as any).project = project;
+
+            await command.baseFn();
+
+            assert.strictEqual(startPackagerStub.called, false);
+        } finally {
+            await rimrafAsync(projectRoot, {});
+        }
+    });
+
+    for (const platformType of [PlatformType.ExpoWeb, PlatformType.Exponent]) {
+        test(`should prepare a native Expo project's entry point for ${platformType}`, async function () {
+            const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "expo-web-"));
+            const lazyInitializeStub = Sinon.stub(
+                Object.getPrototypeOf(new ExponentHelper(projectRoot, projectRoot)),
+                "lazilyInitialize",
+            ).returns(Promise.resolve());
+            const packager = new Packager(projectRoot, projectRoot);
+            try {
+                fs.writeFileSync(
+                    path.join(projectRoot, "package.json"),
+                    JSON.stringify({
+                        name: "test",
+                        version: "1.0.0",
+                        dependencies: { expo: "~49.0.0" },
+                    }),
+                );
+                fs.writeFileSync(
+                    path.join(projectRoot, "app.json"),
+                    JSON.stringify({
+                        expo: {
+                            name: "test",
+                            slug: "test",
+                            sdkVersion: "49.0.0",
+                            entryPoint: "index.js",
+                        },
+                    }),
+                );
+                fs.mkdirSync(path.join(projectRoot, "android"));
+                fs.writeFileSync(path.join(projectRoot, "android", "build.gradle"), "");
+                fs.mkdirSync(path.join(projectRoot, ".vscode"));
+                fs.writeFileSync(path.join(projectRoot, "index.js"), "");
+                const platform = new ExponentPlatform(
+                    {
+                        platform: platformType,
+                        workspaceRoot: projectRoot,
+                        projectRoot,
+                        nodeModulesRoot: projectRoot,
+                        reactNativeVersions: {
+                            reactNativeVersion: "0.72.0",
+                            reactNativeWindowsVersion: "",
+                            reactNativeMacOSVersion: "",
+                        },
+                    },
+                    { packager },
+                );
+
+                await platform.beforeStartPackager();
+
+                const appJson = JSON.parse(
+                    fs.readFileSync(path.join(projectRoot, "app.json"), "utf8"),
+                );
+                assert.strictEqual(
+                    appJson.expo.entryPoint,
+                    platformType === PlatformType.ExpoWeb
+                        ? "index.js"
+                        : path.join(".vscode", "exponentIndex.js"),
+                );
+                assert.strictEqual(
+                    fs.existsSync(path.join(projectRoot, ".vscode", "exponentIndex.js")),
+                    platformType === PlatformType.Exponent,
+                );
+            } finally {
+                lazyInitializeStub.restore();
+                packager.getStatusIndicator().dispose();
+                await rimrafAsync(projectRoot, {});
+            }
         });
     }
 });
