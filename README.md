@@ -63,7 +63,7 @@ Using this extension, you can **debug your code and quickly run `react-native` o
   - [Monorepo: debug out of React Native project directory](#monorepo-debug-out-of-react-native-project-directory)
   - [Debugger configuration properties](#debugger-configuration-properties)
   - [Re.Pack and Haul debugging](#repack-and-haul-debugging)
-  - [Remote JavaScript Debugging (Deprecated)](#remote-javascript-debugging-deprecated)
+  - [Remote JavaScript Debugging (Legacy)](#remote-javascript-debugging-legacy)
 - [Customization](#customization)
   - [Sourcemaps](#sourcemaps)
   - [Debug in vscode workspace](#debug-in-vscode-workspace)
@@ -715,13 +715,15 @@ For example:
 }
 ```
 
-## Remote JavaScript Debugging (Deprecated)
+<a name="remote-javascript-debugging-deprecated"></a>
 
-Remote JavaScript debugging is deprecated by react-native team from [0.73](https://reactnative.dev/docs/0.75/other-debugging-methods#remote-javascript-debugging-deprecated) and may be removed officially at any time.
+## Remote JavaScript Debugging (Legacy)
 
-**We strongly recommend to use [Hermes engine and direct debugging](#hermes-engine-and-direct-debugging-recommended) in your application.**
+Classic configurations such as `Attach to packager`, `Debug Android`, and `Debug iOS` use `"type": "reactnative"` and require Remote JavaScript Debugging. Use them only with React Native versions earlier than 0.79 where this feature is available. [React Native 0.79 removed Remote JavaScript Debugging](https://reactnative.dev/docs/other-debugging-methods#remote-javascript-debugging-removed).
 
-Below config showed classic debug mode in extension. With the version update of react-native, some features of Remote JavaScript Debugging may become unavailable, we will remove it from extension in the future if it's totally removed officially.
+For React Native 0.79 and later, use Hermes direct debugging (`"type": "reactnativedirect"`): [Attach to Hermes application](#attach-to-hermes-application), [Debug Android Hermes](#android-hermes-debugging), or [Debug iOS Hermes](#ios-hermes-debugging).
+
+Example for a legacy Android project:
 
 ```json
 {
