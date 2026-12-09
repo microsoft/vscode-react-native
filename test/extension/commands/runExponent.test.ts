@@ -167,6 +167,18 @@ suite("runExponentCommand", function () {
         assert.strictEqual(stubs.startPackagerStub.called, false);
     });
 
+    test("should stop before starting the packager when preparation fails", async function () {
+        const error = new Error("failed to prepare Expo packager");
+        const stubs = createCommandModule();
+        const { project } = createMockProject();
+        stubs.beforeStartPackagerStub.returns(Promise.reject(error));
+
+        await assert.rejects(() => runCommand(stubs, project), error);
+
+        assert.strictEqual(stubs.beforeStartPackagerStub.calledOnce, true);
+        assert.strictEqual(stubs.startPackagerStub.called, false);
+    });
+
     test("should propagate packager startup failures", async function () {
         const error = new Error("failed to start Expo packager");
         const stubs = createCommandModule();
