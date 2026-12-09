@@ -109,6 +109,7 @@ export class NetworkInspectorManager {
 
     /**
      * Stops the Network Inspector module and cleans up resources.
+     * Attempts every cleanup step and retains the module for retry if cleanup fails.
      */
     private async stopModule(): Promise<void> {
         const module = this.networkInspectorModule;
@@ -116,16 +117,35 @@ export class NetworkInspectorManager {
             return;
         }
 
-        module.androidDeviceTracker.stop();
-        module.iOSDeviceTracker?.stop();
-        await module.networkInspector.stop();
-        InspectorViewFactory.clearCache();
+        const errors: unknown[] = [];
+        const cleanup = async (action: () => void | PromiseLike<unknown>): Promise<void> => {
+            try {
+                await action();
+            } catch (error) {
+                errors.push(error);
+                OutputChannelLogger.getMainChannel().error(
+                    String(error),
+                    error instanceof Error ? error : undefined,
+                );
+            }
+        };
 
-        await vscode.commands.executeCommand(
-            "setContext",
-            CONTEXT_VARIABLES_NAMES.IS_RNT_NETWORK_INSPECTOR_RUNNING,
-            false,
+        await cleanup(() => module.androidDeviceTracker.stop());
+        await cleanup(() => module.iOSDeviceTracker?.stop());
+        await cleanup(() => module.networkInspector.stop());
+        await cleanup(() => InspectorViewFactory.clearCache());
+        await cleanup(() =>
+            vscode.commands.executeCommand(
+                "setContext",
+                CONTEXT_VARIABLES_NAMES.IS_RNT_NETWORK_INSPECTOR_RUNNING,
+                errors.length > 0,
+            ),
         );
+
+        if (errors.length > 0) {
+            throw errors[0];
+        }
+
         this.networkInspectorModule = undefined;
     }
 
