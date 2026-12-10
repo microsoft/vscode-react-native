@@ -4,6 +4,7 @@
 import assert = require("assert");
 import Sinon = require("sinon");
 import proxyquire = require("proxyquire");
+import { CancellationError } from "vscode";
 
 suite("runAndroidCommand", function () {
     const TargetType = {
@@ -36,7 +37,9 @@ suite("runAndroidCommand", function () {
         const checkTargetPlatformSupportStub = Sinon.stub();
         const getRunOptionsStub = Sinon.stub().returns({ projectRoot: "project" });
         const androidPlatformConstructorStub = Sinon.stub();
-        const resolveMobileTargetStub = Sinon.stub().returns(Promise.resolve());
+        const resolveMobileTargetStub = Sinon.stub().returns(
+            Promise.resolve({ id: "selected-target" }),
+        );
         const beforeStartPackagerStub = Sinon.stub().returns(Promise.resolve());
         const startPackagerStub = Sinon.stub().returns(Promise.resolve());
         const runAppStub = Sinon.stub().returns(Promise.resolve());
@@ -120,7 +123,10 @@ suite("runAndroidCommand", function () {
     }
 
     function assertPlatformFlow(stubs: ReturnType<typeof createCommandModule>, target: string) {
-        assert.strictEqual(stubs.resolveMobileTargetStub.calledWithExactly(target), true);
+        assert.strictEqual(
+            stubs.resolveMobileTargetStub.calledWithExactly(target, { throwOnCancel: true }),
+            true,
+        );
         assert.strictEqual(stubs.beforeStartPackagerStub.calledOnce, true);
         assert.strictEqual(stubs.startPackagerStub.calledOnce, true);
         assert.strictEqual(stubs.runAppStub.calledWithExactly(true), true);
@@ -213,6 +219,29 @@ suite("runAndroidCommand", function () {
             ),
             true,
         );
+        assertPlatformFlow(stubs, TargetType.Simulator);
+    });
+
+    test("should not prepare Metro or run the app when emulator selection is cancelled", async function () {
+        const stubs = createCommandModule();
+        const { project } = createMockProject();
+        stubs.resolveMobileTargetStub.returns(Promise.reject(new CancellationError()));
+
+        await runCommand(stubs.RunAndroidSimulator, project);
+
+        Sinon.assert.notCalled(stubs.beforeStartPackagerStub);
+        Sinon.assert.notCalled(stubs.startPackagerStub);
+        Sinon.assert.notCalled(stubs.runAppStub);
+        Sinon.assert.notCalled(stubs.disableJSDebuggingModeStub);
+    });
+
+    test("should continue with the CLI workflow when no emulator is found", async function () {
+        const stubs = createCommandModule();
+        const { project } = createMockProject();
+        stubs.resolveMobileTargetStub.returns(Promise.resolve(undefined));
+
+        await runCommand(stubs.RunAndroidSimulator, project);
+
         assertPlatformFlow(stubs, TargetType.Simulator);
     });
 

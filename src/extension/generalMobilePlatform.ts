@@ -8,7 +8,7 @@ import { InternalError } from "../common/error/internalError";
 import { TelemetryHelper } from "../common/telemetryHelper";
 import { GeneralPlatform, TargetType } from "./generalPlatform";
 import { IMobileTarget, MobileTarget } from "./mobileTarget";
-import { MobileTargetManager } from "./mobileTargetManager";
+import { MobileTargetManager, TargetSelectionOptions } from "./mobileTargetManager";
 import { IOSPlatform } from "./ios/iOSPlatform";
 
 nls.config({
@@ -29,7 +29,10 @@ export abstract class GeneralMobilePlatform extends GeneralPlatform {
         return this.targetManager.getTargetsCountWithFilter(filter);
     }
 
-    public async resolveMobileTarget(targetString: string): Promise<MobileTarget | undefined> {
+    public async resolveMobileTarget(
+        targetString: string,
+        selectionOptions?: TargetSelectionOptions,
+    ): Promise<MobileTarget | undefined> {
         let collectTargetsCalled = false;
 
         let isAnyTarget = false;
@@ -65,7 +68,7 @@ export abstract class GeneralMobilePlatform extends GeneralPlatform {
                     : target.name === targetString || target.id === targetString;
                 const conditionForVirtualTarget = isVirtualTarget === target.isVirtualTarget;
                 return conditionForVirtualTarget && conditionForNotAnyTarget;
-            });
+            }, selectionOptions);
 
             if (!this.target) {
                 this.logger.warning(
