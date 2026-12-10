@@ -149,7 +149,7 @@ The full list of commands is:
 | Install CocoaPods dependencies                | `reactNative.installPods`                  | Install CocoaPods dependencies for iOS projects                                                                                                                                                                                            |
 | Kill Port                                     | `reactNative.killPort`                     | Kill the process running on a specific port                                                                                                                                                                                                |
 | Run EAS Build                                 | `reactNative.runEasBuild`                  | Initialize EAS Build configuration by creating `eas.json` and `.eas/workflows/create-production-builds.yml` files if they don't exist                                                                                                      |
-| Set React Native New Architecture             | `reactNative.setNewArch`                   | Enable or disable the new architecture settings in RN projects                                                                                                                                                                             |
+| Set React Native New Architecture             | `reactNative.setNewArch`                   | Enable or disable the New Architecture in React Native projects. Disabling is not supported in React Native 0.82 or later.                                                                                                                 |
 | Toggle Network View                           | `reactNative.toggleNetworkView`            | Enable or disable vscode network view feature for web debugging                                                                                                                                                                            |
 
 ### Command behavior highlights
@@ -253,6 +253,21 @@ To debug while using Hermes engine use `Debug Android Hermes` launch configurati
 
 ### Custom build for Android apps
 
+To select an Android build variant, add `variant` to your debug configuration:
+
+```json
+{
+  "name": "Debug Android devDebug",
+  "cwd": "${workspaceFolder}",
+  "type": "reactnativedirect",
+  "request": "launch",
+  "platform": "android",
+  "variant": "devDebug"
+}
+```
+
+The extension uses `--mode` with React Native Community CLI 12 and newer, and `--variant` with older versions. Non-empty `runArguments` override `variant`; if the extension cannot determine the CLI version, specify the appropriate option in `runArguments` instead.
+
 If you want to use a custom `applicationIdSuffix` for your application to launch specific build, you can either pass it as part of the `runArguments` parameter arguments as shown below:
 
 ```js
@@ -316,25 +331,33 @@ You can use the following debug scenarios to debug iOS apps directly:
 - React Native Direct: Debug Direct iOS - Experimental
 
 ```json
-    "name": "Debug Direct iOS - Experimental",
-    "cwd": "${workspaceFolder}",
-    "type": "reactnativedirect",
-    "request": "launch",
-    "platform": "ios",
-    "port": 9221,
-    "target": "device"
+{
+  "name": "Debug Direct iOS - Experimental",
+  "cwd": "${workspaceFolder}",
+  "type": "reactnativedirect",
+  "request": "launch",
+  "platform": "ios",
+  "useHermesEngine": false,
+  "port": 9221,
+  "target": "device"
+}
 ```
 
 - React Native Direct: Attach to the React Native iOS - Experimental
 
 ```json
-    "name": "Attach to the React Native iOS - Experimental",
-    "cwd": "${workspaceFolder}",
-    "type": "reactnativedirect",
-    "request": "attach",
-    "platform": "ios",
-    "port": 9221
+{
+  "name": "Attach to the React Native iOS - Experimental",
+  "cwd": "${workspaceFolder}",
+  "type": "reactnativedirect",
+  "request": "attach",
+  "platform": "ios",
+  "useHermesEngine": false,
+  "port": 9221
+}
 ```
+
+For non-Hermes direct iOS debugging, `port` is the ios-webkit-debug-proxy port and defaults to `9221`. Set it to the proxy's actual port if different, including `8081` if applicable. When using the debug configuration wizard, enter a whole-number port from `1` to `65535`; it retains a non-default port in the generated configuration.
 
 ## Expo applications
 
@@ -649,7 +672,7 @@ The following is a list of all the configuration properties the debugger accepts
 | `webkitRangeMin`, `webkitRangeMax` | Combines to specify the port range that you want the [ios-webkit-debug-proxy](https://github.com/google/ios-webkit-debug-proxy) to use to find the specific device described in the Direct iOS debug configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 9223, 9322 |
 | `trace`                            | Logging level in debugger process. May be useful for diagnostics. If set to "Trace" all debugger process logs will be available in `Debug Console` output window                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `string`   | `log`                                         |
 | `address`                          | TCP/IP address of packager to attach to for debugging                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `string`   | `localhost`                                   |
-| `port`                             | Port of packager to attach to for debugging                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `string`   | `8081`                                        |
+| `port`                             | Port of the packager or debug server to attach to. For non-Hermes direct iOS debugging, this is the ios-webkit-debug-proxy port.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `number`   | `8081` (or `9221` for non-Hermes direct iOS)  |
 | `remoteRoot`                       | The source root of the remote host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `string`   | `null`                                        |
 | `localRoot`                        | The local source root that corresponds to the 'remoteRoot'                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `string`   | `${workspaceFolder}`                          |
 | `skipFiles`                        | An array of file or folder names, or glob patterns, to skip when debugging                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `array`    | `[]`                                          |
@@ -990,7 +1013,7 @@ There are two ways to filter your LogCat Monitor output depending on how LogCat 
   "type": "reactnativedirect",
   "request": "launch",
   "platform": "android",
-  "logCatArguments": ["ReactNativeJS:V"]
+  "logCatArguments": ["-v", "threadtime", "*:S", "ReactNativeJS:V"]
 }
 ```
 
@@ -999,6 +1022,8 @@ There are two ways to filter your LogCat Monitor output depending on how LogCat 
 ```json
 {
   "react-native.android.logCatArguments": [
+    "-v",
+    "threadtime",
     "*:S",
     "ReactNative:V",
     "ReactNativeJS:V"
@@ -1006,7 +1031,7 @@ There are two ways to filter your LogCat Monitor output depending on how LogCat 
 }
 ```
 
-To have better understanding on how LogCat filtering works take into account that the extension launches LogCat with flag `-s` and then adds user-provided filters as arguments. Please see the [official instruction on how does LogCat filtering works](https://developer.android.com/studio/command-line/logcat#filteringOutput).
+Each array element is passed as one LogCat argument, including elements containing spaces. If no arguments are provided, the default filters are `["*:S", "ReactNative:V", "ReactNativeJS:V"]`; an empty array passes no LogCat arguments. The extension selects the device with `adb -s <device-id>` before invoking `logcat` with the supplied arguments. See the [official LogCat filtering documentation](https://developer.android.com/studio/command-line/logcat#filteringOutput).
 
 ## Configure dependencies versions for debugging Expo projects
 

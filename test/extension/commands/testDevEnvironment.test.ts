@@ -186,6 +186,7 @@ suite("testDevEnvironmentCommand", function () {
                 [validationCategories.Windows]: false,
                 [validationCategories.macOS]: false,
             },
+            undefined,
         ]);
         assert.strictEqual(stubs.getVersionsStub.called, false);
     });
@@ -303,6 +304,7 @@ suite("testDevEnvironmentCommand", function () {
                 [validationCategories.Windows]: false,
                 [validationCategories.macOS]: false,
             },
+            undefined,
         ]);
         assert.strictEqual(stubs.convertVersionsStub.called, false);
         Sinon.assert.calledOnce(stubs.warningStub);
@@ -327,6 +329,7 @@ suite("testDevEnvironmentCommand", function () {
                 [validationCategories.Windows]: false,
                 [validationCategories.macOS]: false,
             },
+            undefined,
         ]);
         assert.strictEqual(stubs.convertVersionsStub.called, false);
         Sinon.assert.calledOnce(stubs.warningStub);

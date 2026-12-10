@@ -25,8 +25,9 @@ suite("setNewArchCommand", function () {
         }
     }
 
-    function createMockProject(projectPath: string): any {
+    function createMockProject(projectPath: string) {
         return {
+            getOrUpdateNodeModulesRoot: () => projectPath,
             getPackager: () => ({
                 getProjectPath: () => projectPath,
             }),
@@ -44,6 +45,8 @@ suite("setNewArchCommand", function () {
             debug: Sinon.stub(),
         },
     ) {
+        const showWarningMessageStub = Sinon.stub();
+
         class FakeFileSystem {
             public writeFile = writeFileStub;
         }
@@ -62,6 +65,7 @@ suite("setNewArchCommand", function () {
             vscode: {
                 window: {
                     showQuickPick: showQuickPickStub,
+                    showWarningMessage: showWarningMessageStub,
                 },
             },
             "../../common/node/fileSystem": {
@@ -88,6 +92,7 @@ suite("setNewArchCommand", function () {
         return {
             SetNewArch: module.SetNewArch,
             logger,
+            showWarningMessageStub,
         };
     }
 
@@ -99,12 +104,138 @@ suite("setNewArchCommand", function () {
         await command.baseFn();
     }
 
+    function setInstalledReactNativeVersion(version: string, projectPath = tempDir): void {
+        const reactNativePath = path.join(projectPath, "node_modules", "react-native");
+        fs.mkdirSync(reactNativePath, { recursive: true });
+        fs.writeFileSync(path.join(reactNativePath, "package.json"), JSON.stringify({ version }));
+    }
+
     setup(function () {
         tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "setNewArch-test-"));
+        setInstalledReactNativeVersion("0.81.0");
     });
 
     teardown(function () {
         removeDirRecursive(tempDir);
+    });
+
+    for (const { platform, configPath, content } of [
+        {
+            platform: "Android",
+            configPath: path.join("android", "gradle.properties"),
+            content: "newArchEnabled=true",
+        },
+        {
+            platform: "iOS",
+            configPath: path.join("ios", "Podfile"),
+            content: "use_react_native!(:path => config[:reactNativePath])",
+        },
+    ]) {
+        for (const version of ["0.82.0", "0.83.0"]) {
+            test(`should warn without changing ${platform} configuration on React Native ${version}`, async function () {
+                setInstalledReactNativeVersion(version);
+                const filePath = path.join(tempDir, configPath);
+                fs.mkdirSync(path.dirname(filePath), { recursive: true });
+                fs.writeFileSync(filePath, content);
+                const showQuickPickStub = Sinon.stub();
+                showQuickPickStub.onFirstCall().returns(Promise.resolve(platform));
+                showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+                const writeFileStub = Sinon.stub();
+                const spawnStub = Sinon.stub();
+                const { SetNewArch, showWarningMessageStub } = createCommandModule(
+                    showQuickPickStub,
+                    writeFileStub,
+                    spawnStub,
+                );
+
+                await runCommand(SetNewArch);
+
+                Sinon.assert.calledOnce(showWarningMessageStub);
+                Sinon.assert.calledWithExactly(
+                    showWarningMessageStub,
+                    "The New Architecture cannot be disabled in React Native 0.82 or later.",
+                    { modal: true },
+                );
+                Sinon.assert.notCalled(writeFileStub);
+                Sinon.assert.notCalled(spawnStub);
+            });
+        }
+    }
+
+    test("should warn and leave configuration unchanged when the installed version is invalid", async function () {
+        setInstalledReactNativeVersion("invalid");
+        const androidPath = path.join(tempDir, "android");
+        fs.mkdirSync(androidPath);
+        fs.writeFileSync(path.join(androidPath, "gradle.properties"), "newArchEnabled=true");
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve("Android"));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+        const writeFileStub = Sinon.stub();
+        const spawnStub = Sinon.stub();
+        const { SetNewArch, showWarningMessageStub } = createCommandModule(
+            showQuickPickStub,
+            writeFileStub,
+            spawnStub,
+        );
+
+        await runCommand(SetNewArch);
+
+        Sinon.assert.calledWithExactly(
+            showWarningMessageStub,
+            "Cannot disable the New Architecture because the installed React Native version could not be determined.",
+        );
+        Sinon.assert.notCalled(writeFileStub);
+        Sinon.assert.notCalled(spawnStub);
+    });
+
+    test("should update only the project whose version permits disabling when commands overlap", async function () {
+        const legacyProjectPath = tempDir;
+        const newerProjectPath = path.join(tempDir, "newer-project");
+        setInstalledReactNativeVersion("0.82.0", newerProjectPath);
+        for (const projectPath of [legacyProjectPath, newerProjectPath]) {
+            const androidPath = path.join(projectPath, "android");
+            fs.mkdirSync(androidPath);
+            fs.writeFileSync(path.join(androidPath, "gradle.properties"), "newArchEnabled=true");
+        }
+
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onCall(0).returns(Promise.resolve("Android"));
+        showQuickPickStub.onCall(1).returns(Promise.resolve("false"));
+        showQuickPickStub.onCall(2).returns(Promise.resolve("Android"));
+        showQuickPickStub.onCall(3).returns(Promise.resolve("false"));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const { SetNewArch, showWarningMessageStub } = createCommandModule(
+            showQuickPickStub,
+            writeFileStub,
+            Sinon.stub(),
+        );
+        const command = SetNewArch.formInstance();
+
+        const legacyProject = createMockProject(legacyProjectPath);
+        const versionCheckStarted = new Promise<void>(resolve => {
+            Object.assign(command, {
+                project: {
+                    ...legacyProject,
+                    getOrUpdateNodeModulesRoot: () => {
+                        resolve();
+                        return legacyProject.getOrUpdateNodeModulesRoot();
+                    },
+                },
+            });
+        });
+
+        const firstRun = command.baseFn();
+        await Promise.race([versionCheckStarted, firstRun]);
+        Object.assign(command, { project: createMockProject(newerProjectPath) });
+        await Promise.all([firstRun, command.baseFn()]);
+
+        Sinon.assert.calledOnce(writeFileStub);
+        Sinon.assert.calledWithExactly(
+            writeFileStub,
+            path.join(legacyProjectPath, "android", "gradle.properties"),
+            "newArchEnabled=false",
+        );
+        Sinon.assert.calledOnce(showWarningMessageStub);
     });
 
     test("should update existing Android newArchEnabled property", async function () {
@@ -248,6 +379,7 @@ suite("setNewArchCommand", function () {
     });
 
     test("should remove iOS new architecture disable line and install pods when enabling", async function () {
+        setInstalledReactNativeVersion("0.82.0");
         const iosPath = path.join(tempDir, "ios");
         const podfilePath = path.join(iosPath, "Podfile");
         fs.mkdirSync(iosPath, { recursive: true });
