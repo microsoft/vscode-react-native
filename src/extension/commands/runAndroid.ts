@@ -54,6 +54,9 @@ async function runAndroid(target: TargetType, project: AppLauncher) {
     });
 
     await platform.resolveMobileTarget(target);
+    if (platform.isTargetSelectionCanceled?.()) {
+        return;
+    }
     await platform.beforeStartPackager();
     await platform.startPackager();
     await platform.runApp(true);

@@ -29,6 +29,10 @@ export abstract class GeneralMobilePlatform extends GeneralPlatform {
         return this.targetManager.getTargetsCountWithFilter(filter);
     }
 
+    public isTargetSelectionCanceled(): boolean {
+        return this.targetManager.isTargetSelectionCanceled?.() ?? false;
+    }
+
     public async resolveMobileTarget(targetString: string): Promise<MobileTarget | undefined> {
         let collectTargetsCalled = false;
 
@@ -68,6 +72,9 @@ export abstract class GeneralMobilePlatform extends GeneralPlatform {
             });
 
             if (!this.target) {
+                if (this.isTargetSelectionCanceled()) {
+                    return undefined;
+                }
                 this.logger.warning(
                     localize(
                         "CouldNotFindAnyDebuggableTarget",

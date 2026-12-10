@@ -37,6 +37,7 @@ suite("runAndroidCommand", function () {
         const getRunOptionsStub = Sinon.stub().returns({ projectRoot: "project" });
         const androidPlatformConstructorStub = Sinon.stub();
         const resolveMobileTargetStub = Sinon.stub().returns(Promise.resolve());
+        const isTargetSelectionCanceledStub = Sinon.stub().returns(false);
         const beforeStartPackagerStub = Sinon.stub().returns(Promise.resolve());
         const startPackagerStub = Sinon.stub().returns(Promise.resolve());
         const runAppStub = Sinon.stub().returns(Promise.resolve());
@@ -56,6 +57,7 @@ suite("runAndroidCommand", function () {
 
         class FakeAndroidPlatform {
             public resolveMobileTarget = resolveMobileTargetStub;
+            public isTargetSelectionCanceled = isTargetSelectionCanceledStub;
             public beforeStartPackager = beforeStartPackagerStub;
             public startPackager = startPackagerStub;
             public runApp = runAppStub;
@@ -106,6 +108,7 @@ suite("runAndroidCommand", function () {
             getRunOptionsStub,
             androidPlatformConstructorStub,
             resolveMobileTargetStub,
+            isTargetSelectionCanceledStub,
             beforeStartPackagerStub,
             startPackagerStub,
             runAppStub,
@@ -267,5 +270,22 @@ suite("runAndroidCommand", function () {
 
         assert.strictEqual(project.setReactNativeVersions.called, false);
         assert.strictEqual(stubs.checkTargetPlatformSupportStub.called, false);
+    });
+
+    test("should stop before starting Metro when target selection is canceled", async function () {
+        const stubs = createCommandModule();
+        const { project } = createMockProject();
+        stubs.isTargetSelectionCanceledStub.returns(true);
+
+        await runCommand(stubs.RunAndroidSimulator, project);
+
+        assert.strictEqual(
+            stubs.resolveMobileTargetStub.calledWithExactly(TargetType.Simulator),
+            true,
+        );
+        assert.strictEqual(stubs.beforeStartPackagerStub.called, false);
+        assert.strictEqual(stubs.startPackagerStub.called, false);
+        assert.strictEqual(stubs.runAppStub.called, false);
+        assert.strictEqual(stubs.disableJSDebuggingModeStub.called, false);
     });
 });

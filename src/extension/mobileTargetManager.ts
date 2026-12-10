@@ -60,9 +60,16 @@ export abstract class MobileTargetManager {
         filter?: (el: IMobileTarget) => boolean,
     ): Promise<IMobileTarget | undefined>;
 
+    protected targetSelectionCanceled = false;
+
+    public isTargetSelectionCanceled(): boolean {
+        return this.targetSelectionCanceled;
+    }
+
     protected async selectTarget(
         filter?: (el: IMobileTarget) => boolean,
     ): Promise<IMobileTarget | undefined> {
+        this.targetSelectionCanceled = false;
         const targetList = await this.getTargetList(filter);
         let result: string | undefined = targetList[0]?.name || targetList[0]?.id;
         if (targetList.length > 1) {
@@ -78,6 +85,9 @@ export abstract class MobileTargetManager {
                 targetList.map<string>(target => (target?.name || target?.id) as string),
                 quickPickOptions,
             );
+            if (result === undefined) {
+                this.targetSelectionCanceled = true;
+            }
         }
         return result
             ? targetList.find(target => target.name === result || target.id === result)
