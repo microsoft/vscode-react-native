@@ -27,9 +27,6 @@ suite("killPortCommand", function () {
             "../../common/node/childProcess": {
                 ChildProcess: FakeChildProcess,
             },
-            "../../common/utils": {
-                wait: () => Promise.resolve(),
-            },
             "../log/OutputChannelLogger": {
                 OutputChannelLogger: {
                     getMainChannel: () => logger,

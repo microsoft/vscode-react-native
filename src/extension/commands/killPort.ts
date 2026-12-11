@@ -7,7 +7,6 @@ import { ErrorHelper } from "../../common/error/errorHelper";
 import { InternalErrorCode } from "../../common/error/internalErrorCode";
 import { ChildProcess } from "../../common/node/childProcess";
 import { OutputChannelLogger } from "../log/OutputChannelLogger";
-import { wait } from "../../common/utils";
 import { ReactNativeCommand } from "./util/reactNativeCommand";
 
 const logger = OutputChannelLogger.getMainChannel();
@@ -18,7 +17,6 @@ export class killPort extends ReactNativeCommand {
 
     async baseFn(): Promise<void> {
         assert(this.project);
-        await wait();
         await vscode.window
             .showInputBox({ placeHolder: "please enter the port you want to kill" })
             .then(async value => {
