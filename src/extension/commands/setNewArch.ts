@@ -4,15 +4,23 @@
 import assert = require("assert");
 import * as path from "path";
 import * as fs from "fs";
+import * as semver from "semver";
 import * as vscode from "vscode";
+import * as nls from "vscode-nls";
 import { ErrorHelper } from "../../common/error/errorHelper";
 import { InternalErrorCode } from "../../common/error/internalErrorCode";
 import { FileSystem } from "../../common/node/fileSystem";
+import { Package } from "../../common/node/package";
 import { OutputChannelLogger } from "../log/OutputChannelLogger";
 import { CommandExecutor } from "../../common/commandExecutor";
 import { AppLauncher } from "../appLauncher";
 import { Command } from "./util/command";
 
+nls.config({
+    messageFormat: nls.MessageFormat.bundle,
+    bundleFormat: nls.BundleFormat.standalone,
+})();
+const localize = nls.loadMessageBundle();
 const logger = OutputChannelLogger.getMainChannel();
 
 export class SetNewArch extends Command {
@@ -22,7 +30,8 @@ export class SetNewArch extends Command {
     private nodeFileSystem = new FileSystem();
 
     async baseFn(): Promise<void> {
-        assert(this.project);
+        const project = this.project;
+        assert(project);
         const type = await vscode.window.showQuickPick(["Android", "iOS"], {
             placeHolder: "Select type for mobile OS",
         });
@@ -30,9 +39,34 @@ export class SetNewArch extends Command {
         const isNewArchEnabled = await vscode.window.showQuickPick(["true", "false"], {
             placeHolder: "Whether to enable New Architecture",
         });
-        const projectRoot = this.project.getPackager().getProjectPath();
-
         if (isNewArchEnabled === undefined) return;
+        if (isNewArchEnabled === "false") {
+            const nodeModulesRoot = project.getOrUpdateNodeModulesRoot();
+            const version = await new Package(nodeModulesRoot).getPackageVersionFromNodeModules(
+                "react-native",
+            );
+            if (!semver.valid(version)) {
+                void vscode.window.showWarningMessage(
+                    localize(
+                        "SetNewArchInvalidReactNativeVersion",
+                        "Cannot disable the New Architecture because the installed React Native version could not be determined.",
+                    ),
+                );
+                return;
+            }
+            if (semver.gte(version, "0.82.0")) {
+                void vscode.window.showWarningMessage(
+                    localize(
+                        "SetNewArchCannotDisable",
+                        "The New Architecture cannot be disabled in React Native 0.82 or later.",
+                    ),
+                    { modal: true },
+                );
+                return;
+            }
+        }
+
+        const projectRoot = project.getPackager().getProjectPath();
         if (type === "iOS") {
             if (!projectRoot) {
                 logger.warning("Project root not found");

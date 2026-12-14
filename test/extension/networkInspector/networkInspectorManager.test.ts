@@ -4,8 +4,25 @@
 import assert = require("assert");
 import * as sinon from "sinon";
 import proxyquire = require("proxyquire");
+import type { AppLauncher } from "../../../src/extension/appLauncher";
 
 suite("networkInspectorManager", function () {
+    function createDeferred() {
+        let resolve!: () => void;
+        let reject!: (reason: unknown) => void;
+        const promise = new Promise<void>((resolvePromise, rejectPromise) => {
+            resolve = resolvePromise;
+            reject = rejectPromise;
+        });
+        return { promise, resolve, reject };
+    }
+
+    function nextTurn(): Promise<void> {
+        return new Promise(resolve => {
+            setImmediate(resolve);
+        });
+    }
+
     const fakeAppLauncher = {
         getPackager: () => ({
             getProjectPath: () => "/workspace/project",
@@ -180,8 +197,8 @@ suite("networkInspectorManager", function () {
         "executeCommandStub",
     ] as const) {
         test(`should finish remaining cleanup and allow retry when ${failedStep} fails`, async () => {
-            Object.defineProperty(process, "platform", { value: "darwin" });
             const stubs = createManagerModule();
+            Object.defineProperty(process, "platform", { value: "darwin" });
             const manager = new stubs.NetworkInspectorManager();
             await manager.start(fakeAppLauncher as any);
 
@@ -287,6 +304,172 @@ suite("networkInspectorManager", function () {
         assert.strictEqual(networkInspectorStopStub.calledOnce, true);
         assert.strictEqual(clearCacheStub.calledOnce, true);
         assert.deepStrictEqual(executeCommandStub.firstCall.args, [
+            "setContext",
+            "isRNTNetworkInspectorRunning",
+            false,
+        ]);
+    });
+
+    for (const stage of ["iOS tracker", "Android tracker", "server", "running context"] as const) {
+        test(`should wait for startup before stopping while awaiting ${stage}`, async () => {
+            const stubs = createManagerModule();
+            Object.defineProperty(process, "platform", { value: "darwin" });
+            const startup = createDeferred();
+            const startupStubs = {
+                "iOS tracker": stubs.iOSDeviceTrackerStartStub,
+                "Android tracker": stubs.androidDeviceTrackerStartStub,
+                server: stubs.networkInspectorStart,
+                "running context": stubs.executeCommandStub,
+            };
+            startupStubs[stage].onCall(0).returns(startup.promise);
+            const manager = new stubs.NetworkInspectorManager();
+
+            const startResult = manager.start(fakeAppLauncher as AppLauncher);
+            const firstStop = manager.stop();
+            const secondStop = manager.stop();
+            let stopped = false;
+            const stopResult = firstStop.then(() => {
+                stopped = true;
+            });
+            await nextTurn();
+
+            assert.strictEqual(firstStop, secondStop);
+            assert.strictEqual(stopped, false);
+            assert.strictEqual(manager.isRunning(), true);
+            sinon.assert.notCalled(stubs.iOSDeviceTrackerStopStub);
+            sinon.assert.notCalled(stubs.androidDeviceTrackerStopStub);
+            sinon.assert.notCalled(stubs.networkInspectorStopStub);
+            sinon.assert.notCalled(stubs.clearCacheStub);
+            await assert.rejects(
+                manager.start(fakeAppLauncher as AppLauncher),
+                /Network Inspector is already running/,
+            );
+
+            startup.resolve();
+            await Promise.all([startResult, stopResult]);
+
+            assert.strictEqual(stopped, true);
+            assert.strictEqual(manager.isRunning(), false);
+            sinon.assert.calledOnce(stubs.iOSDeviceTrackerStopStub);
+            sinon.assert.calledOnce(stubs.androidDeviceTrackerStopStub);
+            sinon.assert.calledOnce(stubs.networkInspectorStopStub);
+            sinon.assert.calledOnce(stubs.clearCacheStub);
+            sinon.assert.callOrder(
+                stubs.networkInspectorStart,
+                stubs.iOSDeviceTrackerStopStub,
+                stubs.networkInspectorStopStub,
+                stubs.clearCacheStub,
+            );
+            assert.deepStrictEqual(stubs.executeCommandStub.args, [
+                ["setContext", "isRNTNetworkInspectorRunning", true],
+                ["setContext", "isRNTNetworkInspectorRunning", false],
+            ]);
+        });
+    }
+
+    for (const stage of ["server", "stopped context"] as const) {
+        test(`should share cleanup and block restarting while awaiting ${stage}`, async () => {
+            const stubs = createManagerModule();
+            const manager = new stubs.NetworkInspectorManager();
+            await manager.start(fakeAppLauncher as AppLauncher);
+            const cleanup = createDeferred();
+            if (stage === "server") {
+                stubs.networkInspectorStopStub.onCall(0).returns(cleanup.promise);
+            } else {
+                stubs.executeCommandStub.onCall(1).returns(cleanup.promise);
+            }
+
+            const firstStop = manager.stop();
+            const secondStop = manager.stop();
+            await nextTurn();
+
+            assert.strictEqual(firstStop, secondStop);
+            assert.strictEqual(manager.isRunning(), true);
+            sinon.assert.calledOnce(stubs.androidDeviceTrackerStopStub);
+            sinon.assert.calledOnce(stubs.networkInspectorStopStub);
+            await assert.rejects(
+                manager.start(fakeAppLauncher as AppLauncher),
+                /Network Inspector is already running/,
+            );
+
+            cleanup.resolve();
+            await Promise.all([firstStop, secondStop]);
+
+            assert.strictEqual(manager.isRunning(), false);
+            sinon.assert.calledOnce(stubs.clearCacheStub);
+            await manager.start(fakeAppLauncher as AppLauncher);
+            await manager.stop();
+            assert.strictEqual(stubs.networkInspectorStart.callCount, 2);
+            assert.strictEqual(stubs.networkInspectorStopStub.callCount, 2);
+            assert.strictEqual(manager.isRunning(), false);
+        });
+    }
+
+    test("should share cleanup with a concurrent stop when startup fails", async () => {
+        const startup = createDeferred();
+        const startError = new Error("start failed");
+        const stubs = createManagerModule(sinon.stub().returns(startup.promise));
+        const manager = new stubs.NetworkInspectorManager();
+        const startResult = assert.rejects(
+            manager.start(fakeAppLauncher as AppLauncher),
+            (error: unknown) => error === startError,
+        );
+        const stopResult = manager.stop();
+        assert.strictEqual(manager.stop(), stopResult);
+
+        startup.reject(startError);
+        await Promise.all([startResult, stopResult]);
+
+        assert.strictEqual(manager.isRunning(), false);
+        sinon.assert.calledOnce(stubs.androidDeviceTrackerStopStub);
+        sinon.assert.calledOnce(stubs.networkInspectorStopStub);
+        sinon.assert.calledOnce(stubs.clearCacheStub);
+        sinon.assert.notCalled(stubs.logger.error);
+        assert.deepStrictEqual(stubs.executeCommandStub.args, [
+            ["setContext", "isRNTNetworkInspectorRunning", false],
+        ]);
+    });
+
+    test("should preserve both failures and allow cleanup retry after concurrent startup and stop fail", async () => {
+        const startup = createDeferred();
+        const cleanup = createDeferred();
+        const startError = new Error("start failed");
+        const cleanupError = new Error("cleanup failed");
+        const stubs = createManagerModule(sinon.stub().returns(startup.promise));
+        stubs.networkInspectorStopStub.onCall(0).returns(cleanup.promise);
+        const manager = new stubs.NetworkInspectorManager();
+        const startResult = assert.rejects(
+            manager.start(fakeAppLauncher as AppLauncher),
+            (error: unknown) => error === startError,
+        );
+        const stop = manager.stop();
+        assert.strictEqual(manager.stop(), stop);
+        const stopResult = assert.rejects(stop, (error: unknown) => error === cleanupError);
+
+        startup.reject(startError);
+        await nextTurn();
+        sinon.assert.calledOnce(stubs.networkInspectorStopStub);
+        cleanup.reject(cleanupError);
+        await Promise.all([startResult, stopResult]);
+
+        assert.strictEqual(manager.isRunning(), true);
+        sinon.assert.calledOnce(stubs.networkInspectorStopStub);
+        sinon.assert.calledTwice(stubs.logger.error);
+        assert.strictEqual(stubs.logger.error.firstCall.args[1], cleanupError);
+        assert.strictEqual(stubs.logger.error.secondCall.args[1], cleanupError);
+        sinon.assert.calledOnce(stubs.clearCacheStub);
+        assert.deepStrictEqual(stubs.executeCommandStub.firstCall.args, [
+            "setContext",
+            "isRNTNetworkInspectorRunning",
+            true,
+        ]);
+
+        await manager.stop();
+
+        assert.strictEqual(manager.isRunning(), false);
+        assert.strictEqual(stubs.networkInspectorStopStub.callCount, 2);
+        sinon.assert.calledTwice(stubs.clearCacheStub);
+        assert.deepStrictEqual(stubs.executeCommandStub.secondCall.args, [
             "setContext",
             "isRNTNetworkInspectorRunning",
             false,
