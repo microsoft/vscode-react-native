@@ -4,7 +4,7 @@
 import * as path from "path";
 import assert = require("assert");
 import Sinon = require("sinon");
-import { QuickPickItem, window } from "vscode";
+import { CancellationError, QuickPickItem, window } from "vscode";
 import { AdbHelper } from "../../src/extension/android/adb";
 import {
     IMobileTarget,
@@ -44,6 +44,7 @@ suite("MobileTargetManager", function () {
     let targetManager: MobileTargetManager;
 
     let targetsForSelection: string[];
+    let cancelSelection = false;
     let showQuickPickStub: Sinon.SinonStub;
     let launchSimulatorStub: Sinon.SinonStub;
     let collectTargetsStub: Sinon.SinonStub;
@@ -234,7 +235,7 @@ suite("MobileTargetManager", function () {
                 items: string[] | Thenable<string[]> | QuickPickItem[] | Thenable<QuickPickItem[]>,
             ) => {
                 targetsForSelection = <string[]>await items;
-                return (items as any)[0];
+                return cancelSelection ? undefined : targetsForSelection[0];
             },
         );
         targetsForSelection = [];
@@ -470,6 +471,42 @@ suite("MobileTargetManager", function () {
             });
 
             runTargetSelectionTests();
+        });
+
+        suite("Android selection cancellation", function () {
+            setup(async () => {
+                revertTargetsStates();
+                await targetManager.collectTargets(TargetType.Simulator);
+            });
+
+            teardown(() => {
+                cancelSelection = false;
+            });
+
+            test("Should signal dismissal of the emulator picker when requested", async function () {
+                const pickerCallCount = showQuickPickStub.callCount;
+                const launchCallCount = launchSimulatorStub.callCount;
+                cancelSelection = true;
+
+                await assert.rejects(
+                    () => targetManager.selectAndPrepareTarget(undefined, { throwOnCancel: true }),
+                    CancellationError,
+                );
+
+                assert.strictEqual(showQuickPickStub.callCount, pickerCallCount + 1);
+                assert.strictEqual(launchSimulatorStub.callCount, launchCallCount);
+            });
+
+            test("Should return no target when no emulator matches", async function () {
+                const pickerCallCount = showQuickPickStub.callCount;
+
+                const result = await targetManager.selectAndPrepareTarget(() => false, {
+                    throwOnCancel: true,
+                });
+
+                assert.strictEqual(result, undefined);
+                assert.strictEqual(showQuickPickStub.callCount, pickerCallCount);
+            });
         });
 
         suite("Collect targets in case there is no 'emulator' utility in the PATH", function () {

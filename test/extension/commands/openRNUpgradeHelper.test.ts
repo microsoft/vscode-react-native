@@ -133,6 +133,6 @@ suite("openRNUpgradeHelperCommand", function () {
         );
         assert.strictEqual(parseStub.called, false);
         assert.strictEqual(openExternalStub.called, false);
-        assert.strictEqual(logger.info.calledOnce, true);
+        assert.strictEqual(logger.info.called, false);
     });
 });

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 
 import assert = require("assert");
+import { CancellationError } from "vscode";
 import { ErrorHelper } from "../../common/error/errorHelper";
 import { InternalErrorCode } from "../../common/error/internalErrorCode";
 import { ProjectVersionHelper } from "../../common/projectVersionHelper";
@@ -53,7 +54,14 @@ async function runAndroid(target: TargetType, project: AppLauncher) {
         packager: project.getPackager(),
     });
 
-    await platform.resolveMobileTarget(target);
+    try {
+        await platform.resolveMobileTarget(target, { throwOnCancel: true });
+    } catch (error) {
+        if (error instanceof CancellationError) {
+            return;
+        }
+        throw error;
+    }
     await platform.beforeStartPackager();
     await platform.startPackager();
     await platform.runApp(true);
