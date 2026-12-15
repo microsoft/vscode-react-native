@@ -2,11 +2,13 @@
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 
 import assert = require("assert");
+import { EventEmitter } from "events";
 import Sinon = require("sinon");
 import proxyquire = require("proxyquire");
+import type { sendMessageToMetro } from "../../../src/extension/commands/util";
 
 suite("reloadAppCommand", function () {
-    function createCommandModule(sendMessageToMetroStub: Sinon.SinonStub) {
+    function createCommandModule(sendMessage: typeof sendMessageToMetro) {
         class FakeCommand {
             static formInstance(): any {
                 return new this();
@@ -15,7 +17,7 @@ suite("reloadAppCommand", function () {
 
         const module = proxyquire.noCallThru()("../../../src/extension/commands/reloadApp", {
             "./util": {
-                sendMessageToMetro: sendMessageToMetroStub,
+                sendMessageToMetro: sendMessage,
             },
             "./util/command": {
                 Command: FakeCommand,
@@ -45,5 +47,30 @@ suite("reloadAppCommand", function () {
         (command as any).project = {};
 
         await assert.rejects(() => command.baseFn(), error);
+    });
+
+    test("should tell the user to start Metro when the configured port refuses a connection", async function () {
+        const socket = new EventEmitter();
+        const FakeWebSocket = Sinon.stub().returns(socket);
+        const port = 8093;
+        const util = proxyquire.noCallThru()("../../../src/extension/commands/util", {
+            ws: FakeWebSocket,
+            "../../generalPlatform": {},
+            "../../settingsHelper": {
+                SettingsHelper: { getPackagerPort: () => port },
+            },
+        }) as typeof import("../../../src/extension/commands/util");
+        const command = createCommandModule(util.sendMessageToMetro).formInstance();
+        Object.assign(command, {
+            project: { getWorkspaceFolderUri: () => ({ fsPath: "project" }) },
+        });
+
+        const result = command.baseFn();
+        assert.deepStrictEqual(FakeWebSocket.args, [[`ws://localhost:${port}/message`]]);
+        socket.emit("error", new Error("connect ECONNREFUSED"));
+
+        await assert.rejects(result, {
+            message: /Could not connect to Metro on port 8093\..*Start Packager.*ECONNREFUSED/,
+        });
     });
 });

@@ -112,11 +112,26 @@ export async function selectProject(): Promise<AppLauncher> {
     return ProjectsStorage.projectsCache[selected];
 }
 
-export async function sendMessageToMetro(method: "devMenu" | "reload", project: AppLauncher) {
+export async function sendMessageToMetro(
+    method: "devMenu" | "reload",
+    project: AppLauncher,
+): Promise<void> {
     const port = SettingsHelper.getPackagerPort(project.getWorkspaceFolderUri().fsPath);
     const ws = new WebSocket(`ws://localhost:${port}/message`);
-    await new Promise(resolve => {
-        ws.addEventListener("open", resolve);
+    await new Promise<void>((resolve, reject) => {
+        ws.once("open", resolve);
+        ws.once("error", error => {
+            reject(
+                new Error(
+                    localize(
+                        "CouldNotConnectToMetro",
+                        "Could not connect to Metro on port {0}. Start Metro with React Native: Start Packager and try again.",
+                        port,
+                        error.message,
+                    ),
+                ),
+            );
+        });
     });
     ws.send(
         JSON.stringify({
