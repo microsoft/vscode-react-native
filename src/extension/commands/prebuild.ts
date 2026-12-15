@@ -17,9 +17,8 @@ export class Prebuild extends ReactNativeCommand {
     async baseFn(): Promise<void> {
         assert(this.project);
         const projectRootPath = this.project.getPackager().getProjectPath();
-        const logger = OutputChannelLogger.getChannel("Expo Prebuild", true);
-        const nodeModulesRoot: string =
-            AppLauncher.getNodeModulesRootByProjectPath(projectRootPath);
+        const logger = OutputChannelLogger.getChannel(this.label, true);
+        const nodeModulesRoot = AppLauncher.getNodeModulesRootByProjectPath(projectRootPath);
         const commandExecutor = new CommandExecutor(nodeModulesRoot, projectRootPath, logger);
         logger.info("Running expo prebuild command...");
         await commandExecutor.execute("npx expo prebuild");
