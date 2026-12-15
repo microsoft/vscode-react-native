@@ -1447,7 +1447,7 @@
         "querystring": "0.2.1",
         "rsocket-core": "0.0.23",
         "rsocket-tcp-server": "0.0.23",
-        "semver": "6.3.1",
+        "semver": "6.3.2",
         "source-map": "0.5.2",
         "source-map-resolve": "npm:@stackline/source-map-resolve@1.0.5",
         "strip-json-comments": "2.0.1",
