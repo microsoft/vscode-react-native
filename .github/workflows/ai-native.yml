@@ -1,0 +1,36 @@
+# AI-native PR validation. The workflow itself lives in the shared, protected repo ainative-pipelines
+# (.github/workflows/pipeline.yml): every job runs that repo's tools at the workflow's own commit, and only its
+# ai_review job can reach Azure OpenAI (OIDC, no stored key). See ainative-pipelines/README.md for the security model.
+# A branch ruleset on AINative_Develop and master requires its checks; .github/CODEOWNERS makes an edit of this file
+# need a kit owner's review.
+
+name: ai-native
+
+on:
+  pull_request:
+    branches: [AINative_Develop, master]
+    # Checks run on drafts too: triage the AI review before publishing. `edited` re-runs the spec gate when the
+    # description changes.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+# The most any job of pipeline.yml uses; each job there narrows it to its own.
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+  statuses: write
+  id-token: write
+
+jobs:
+  ai-native:
+    uses: microsoft/ainative-pipelines/.github/workflows/pipeline.yml@main
+    with:
+      # Stacks this repo builds, as a JSON list (python, typescript); set by /adopt-stack.
+      # Other stacks have no GitHub job in ainative-pipelines yet: leave them out.
+      stacks: '["typescript"]'
+      # Fallback line-coverage floor in percent (0 disables) when a stack has no floor of its own.
+      coverageMin: 80
+      # workingDirectory: web                                  # only when every stack lives in this one folder
+      # Per-stack folder, floor and version, as a JSON object (keys: workingDirectory, coverageMin, and
+      # pythonVersion or nodeVersion):
+      # stackParameters: '{"typescript": {"workingDirectory": "web", "coverageMin": 70}}'

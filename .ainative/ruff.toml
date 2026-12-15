@@ -1,0 +1,7 @@
+# Written by `ainative.py init`: .ainative/ is the kit's vendored copy (its tools are byte-pinned to the
+# pipelines repo), not this project's code. Ruff skips it, so the project's lint and format settings
+# (`ruff check .`, `ruff format --check .`, locally and in CI) never judge the kit's files.
+exclude = ["*"]
+# This file makes .ainative/ a ruff project root of its own; without this line ruff would write its cache
+# into .ainative/.ruff_cache/, files the kit does not record (doctor reports them). Use the repo's cache.
+cache-dir = "../.ruff_cache"

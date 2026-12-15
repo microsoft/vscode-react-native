@@ -1,0 +1,5 @@
+# Written by `ainative.py init`: <integration branch>:<release branch>. The shared pipeline reads
+# this file from a PR's target branch (a PR from integration into release passes the spec gate;
+# main:main is trunk-based). Change it with `ainative.py init --upgrade --integration-branch ...
+# --release-branch ...`.
+AINative_Develop:master

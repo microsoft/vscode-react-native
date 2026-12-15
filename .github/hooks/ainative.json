@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "matcher": "Edit|Write|create|edit|str_replace_editor|apply_patch",
+        "bash": "python3 .ainative/hooks/guard_files.py --tool copilot",
+        "powershell": "python .ainative/hooks/guard_files.py --tool copilot",
+        "timeoutSec": 10
+      },
+      {
+        "type": "command",
+        "matcher": "Read|Grep|Glob|view|grep|rg|glob",
+        "bash": "python3 .ainative/hooks/guard_files.py --read --tool copilot",
+        "powershell": "python .ainative/hooks/guard_files.py --read --tool copilot",
+        "timeoutSec": 10
+      },
+      {
+        "type": "command",
+        "matcher": "Bash|bash|powershell",
+        "bash": "python3 .ainative/hooks/guard_shell.py --tool copilot",
+        "powershell": "python .ainative/hooks/guard_shell.py --tool copilot",
+        "timeoutSec": 10
+      }
+    ],
+    "PostToolUse": [
+      {
+        "type": "command",
+        "matcher": "Edit|Write",
+        "bash": "python3 .ainative/hooks/format_file.py --tool copilot",
+        "powershell": "python .ainative/hooks/format_file.py --tool copilot",
+        "timeoutSec": 60
+      }
+    ]
+  }
+}

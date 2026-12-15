@@ -1,0 +1,18 @@
+# Who must review what (design 12.1, A4). A branch ruleset on the integration and release branches turns on
+# "Require review from Code Owners". Replace the team names with this org's teams; each must have write access.
+#
+# CI: a PR can edit its own caller workflow, so a kit owner reviews every change to it.
+/.github/workflows/     @microsoft/ainative-kit-owners
+/.github/CODEOWNERS     @microsoft/ainative-kit-owners
+# The integration and release branches: the shared pipeline reads this file from a PR's target branch to
+# know which PRs are releases (they skip the spec gate), so a kit owner reviews every change to it.
+/.github/ainative-branches.txt  @microsoft/ainative-kit-owners
+# Guardrails: no tool's guard stops an agent editing its own hook wiring or the hook scripts (M6 plan,
+# section 6), so a kit owner reviews those too.
+/.github/hooks/         @microsoft/ainative-kit-owners
+/.cursor/hooks.json     @microsoft/ainative-kit-owners
+/.claude/settings.json  @microsoft/ainative-kit-owners
+/.ainative/             @microsoft/ainative-kit-owners
+# Gates: the product owner approves specs (Gate 1), the architect approves designs (Gate 2).
+/specs/**/spec.md       @microsoft/product-owners
+/specs/**/design.md     @microsoft/architects

@@ -48,3 +48,5 @@ SampleApplication/.vscode/launchReactNative.js
 SampleApplication/.vscode/settings.json
 SampleApplication/tsconfig.json
 SampleApplication/.vscode/typings/
+# Agent hook payload shapes (no values)
+.ainative/hooks/hook-debug.log

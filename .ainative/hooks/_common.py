@@ -1,0 +1,73 @@
+"""Shared helpers for the adlc hooks (hooks/hooks.json), under the names scripts and tests have always used.
+
+Since M1 T-03 the guard rules live in policy.py (pure: no stdin, stdout or exit) and Claude Code's payload
+and reply in adapters/claude.py; this module re-exports both. New code imports from those modules.
+"""
+
+from adapters.claude import (
+    DEBUG_LOG,
+    INPUT_INFO,
+    PATH_FIELDS,
+    agent_type,
+    allow,
+    decode_payload,
+    deny,
+    field,
+    project_root,
+    read_input,
+)
+from policy import (
+    APPROVED,
+    BOM,
+    FRONT_MATTER_CAP,
+    GATED,
+    SECRET_PATHS,
+    UnreadableFrontMatter,
+    approval_block,
+    content_block,
+    described,
+    front_matter,
+    front_matter_of,
+    gated_view,
+    is_gated,
+    is_secret_path,
+    norm,
+    real_rel,
+    rel,
+    resolve,
+    secret_view,
+    views,
+)
+
+__all__ = [
+    "APPROVED",
+    "BOM",
+    "DEBUG_LOG",
+    "FRONT_MATTER_CAP",
+    "GATED",
+    "INPUT_INFO",
+    "PATH_FIELDS",
+    "SECRET_PATHS",
+    "UnreadableFrontMatter",
+    "agent_type",
+    "allow",
+    "approval_block",
+    "content_block",
+    "decode_payload",
+    "deny",
+    "described",
+    "field",
+    "front_matter",
+    "front_matter_of",
+    "gated_view",
+    "is_gated",
+    "is_secret_path",
+    "norm",
+    "project_root",
+    "read_input",
+    "real_rel",
+    "rel",
+    "resolve",
+    "secret_view",
+    "views",
+]
