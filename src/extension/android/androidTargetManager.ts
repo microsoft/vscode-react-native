@@ -2,7 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for details.
 
 import * as nls from "vscode-nls";
-import { MobileTargetManager } from "../mobileTargetManager";
+import { MobileTargetManager, TargetSelectionOptions } from "../mobileTargetManager";
 import { ChildProcess } from "../../common/node/childProcess";
 import { OutputChannelLogger } from "../log/OutputChannelLogger";
 import { IDebuggableMobileTarget, IMobileTarget, MobileTarget } from "../mobileTarget";
@@ -72,8 +72,9 @@ export class AndroidTargetManager extends MobileTargetManager {
 
     public async selectAndPrepareTarget(
         filter?: (el: IMobileTarget) => boolean,
+        options?: TargetSelectionOptions,
     ): Promise<AndroidTarget | undefined> {
-        const selectedTarget = await this.startSelection(filter);
+        const selectedTarget = await this.startSelection(filter, options);
         if (selectedTarget) {
             if (!selectedTarget.isOnline && selectedTarget.isVirtualTarget) {
                 return this.launchSimulator(selectedTarget);
@@ -135,8 +136,9 @@ export class AndroidTargetManager extends MobileTargetManager {
 
     protected async startSelection(
         filter?: (el: IMobileTarget) => boolean,
+        options?: TargetSelectionOptions,
     ): Promise<IMobileTarget | undefined> {
-        return this.selectTarget(filter);
+        return this.selectTarget(filter, options);
     }
 
     protected async launchSimulator(emulatorTarget: IMobileTarget): Promise<AndroidTarget> {

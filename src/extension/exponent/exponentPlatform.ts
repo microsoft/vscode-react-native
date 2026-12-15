@@ -181,7 +181,9 @@ export class ExponentPlatform extends GeneralPlatform {
     }
 
     public async beforeStartPackager(): Promise<void> {
-        return this.exponentHelper.configureExponentEnvironment();
+        return this.exponentHelper.configureExponentEnvironment(
+            this.runOptions.platform === PlatformType.ExpoWeb,
+        );
     }
 
     public async enableJSDebuggingMode(): Promise<void> {
