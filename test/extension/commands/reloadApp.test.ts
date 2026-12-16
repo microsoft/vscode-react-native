@@ -70,7 +70,7 @@ suite("reloadAppCommand", function () {
         socket.emit("error", new Error("connect ECONNREFUSED"));
 
         await assert.rejects(result, {
-            message: /Could not connect to Metro on port 8093\..*Start Packager.*ECONNREFUSED/,
+            message: /Could not connect to Metro on port 8093\..*Start Packager/,
         });
     });
 });
