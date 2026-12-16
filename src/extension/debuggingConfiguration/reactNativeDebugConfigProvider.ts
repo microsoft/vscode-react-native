@@ -3,10 +3,13 @@
 
 import * as vscode from "vscode";
 import * as nls from "vscode-nls";
+import * as semver from "semver";
 import { TelemetryHelper } from "../../common/telemetryHelper";
 import { Telemetry } from "../../common/telemetry";
 import { ILaunchRequestArgs } from "../../debugger/debugSessionBase";
 import { PlatformType } from "../launchArgs";
+import { ProjectVersionHelper } from "../../common/projectVersionHelper";
+import { SettingsHelper } from "../settingsHelper";
 import {
     debugConfigurations,
     DEBUG_CONFIGURATION_NAMES,
@@ -197,6 +200,38 @@ export class ReactNativeDebugConfigProvider implements vscode.DebugConfiguration
 
             configPicker.show();
         });
+    }
+
+    public async resolveDebugConfiguration(
+        folder: vscode.WorkspaceFolder | undefined,
+        config: vscode.DebugConfiguration,
+    ): Promise<vscode.DebugConfiguration | null | undefined> {
+        if (
+            folder &&
+            config.type === DEBUG_TYPES.REACT_NATIVE &&
+            (config.platform === PlatformType.Android || config.platform === PlatformType.iOS) &&
+            config.request === "launch" &&
+            config.enableDebug !== false
+        ) {
+            const projectRoot = SettingsHelper.getReactNativeProjectRoot(folder.uri.fsPath);
+            const versions =
+                await ProjectVersionHelper.tryToGetRNSemverValidVersionsFromProjectPackage(
+                    projectRoot,
+                    ProjectVersionHelper.generateAllAdditionalPackages(),
+                    projectRoot,
+                );
+            if (
+                !ProjectVersionHelper.isVersionError(versions.reactNativeVersion) &&
+                semver.gte(versions.reactNativeVersion, "0.79.0")
+            ) {
+                void vscode.window.showErrorMessage(
+                    "Remote JavaScript debugging was removed in React Native 0.79. Use a Hermes debug configuration instead.",
+                );
+                return null;
+            }
+        }
+
+        return config;
     }
 
     public async provideDebugConfigurationSequentially(
