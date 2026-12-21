@@ -160,6 +160,7 @@ The full list of commands is:
 - `Enable Hermes` lets you choose platform and enable/disable Hermes:
   - Android: updates the `hermesEnabled` property in `android/gradle.properties`.
   - iOS: updates `:hermes_enabled` in `ios/Podfile` and runs `pod install`.
+  - Disabling Hermes requires the installed React Native version to be detectable. For React Native 0.81 or later (and canary builds), it is blocked. To use JavaScriptCore, follow the [community JavaScriptCore setup instructions](https://github.com/react-native-community/javascriptcore#installation) manually; the community package requires the New Architecture.
 - `Expo prebuild` runs `npx expo prebuild` from your project root.
 - `Kill Port` prompts for a port number and runs `npx kill-port <port>`.
 
