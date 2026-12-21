@@ -324,6 +324,13 @@ export class IOSPlatform extends GeneralMobilePlatform {
         return runArguments;
     }
 
+    protected async needToPassTargetToRunArgs(): Promise<boolean> {
+        // For iOS we should pass exact target id,
+        // because the “react-native run-ios” command does not check booted devices
+        // and just launches the first device
+        return true;
+    }
+
     public async getTargetFromRunArgs(): Promise<IOSTarget | undefined> {
         if (this.runOptions.runArguments && this.runOptions.runArguments.length > 0) {
             const targets = (await this.targetManager.getTargetList()) as IDebuggableIOSTarget[];
