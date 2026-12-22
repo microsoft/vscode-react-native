@@ -120,6 +120,9 @@ export class CommandExecutor {
                 await res.outcome;
             } else {
                 packagerProcess.kill();
+                if (!packagerProcess.killed) {
+                    throw ErrorHelper.getInternalError(InternalErrorCode.FailedToStopPackager);
+                }
             }
             this.logger.info(localize("PackagerStopped", "Packager stopped"));
         } else {

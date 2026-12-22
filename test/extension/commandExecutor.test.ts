@@ -13,7 +13,10 @@ import { Node } from "../../src/common/node/node";
 import { ChildProcess } from "../../src/common/node/childProcess";
 import { Crypto } from "../../src/common/node/crypto";
 import { ProjectsStorage } from "../../src/extension/projectsStorage";
-import { HostPlatform } from "../../src/common/hostPlatform";
+import { HostPlatform, HostPlatformId } from "../../src/common/hostPlatform";
+import { InternalErrorCode } from "../../src/common/error/internalErrorCode";
+import { NullLogger } from "../../src/extension/log/NullLogger";
+import * as child_process from "child_process";
 // import { HostPlatform } from "../../src/common/hostPlatform";
 
 suite("commandExecutor", function () {
@@ -203,6 +206,36 @@ suite("commandExecutor", function () {
 
                 const version = await commandExecutor.getReactNativeVersion();
                 assert.strictEqual(version, "0.65.0");
+            });
+        });
+
+        suite("killReactPackager", function () {
+            test("should reject if the packager process could not be killed", async () => {
+                const platformStub = sinon
+                    .stub(HostPlatform, "getPlatformId")
+                    .returns(HostPlatformId.OSX);
+                const killStub = sinon.stub();
+                const packagerProcess = Object.assign(new EventEmitter(), {
+                    kill: killStub,
+                    killed: false,
+                }) as unknown as child_process.ChildProcess;
+                const logger = new NullLogger();
+                const infoStub = sinon.stub(logger, "info");
+
+                try {
+                    await new CommandExecutor("").killReactPackager(packagerProcess);
+                    assert.fail("killReactPackager should reject when the kill signal fails");
+                } catch (error) {
+                    assert.strictEqual(
+                        (error as { errorCode: number }).errorCode,
+                        InternalErrorCode.FailedToStopPackager,
+                    );
+                    assert.strictEqual(killStub.calledOnce, true);
+                    assert.strictEqual(infoStub.called, false);
+                } finally {
+                    infoStub.restore();
+                    platformStub.restore();
+                }
             });
         });
 
