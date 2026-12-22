@@ -37,7 +37,6 @@ export class DebugConfigProvider extends BaseConfigProvider {
             config,
             platformTypeDebugPickConfig,
             1,
-            this.maxStepCount,
         );
 
         Object.assign(state.config, config);
@@ -73,8 +72,19 @@ export class DebugConfigProvider extends BaseConfigProvider {
             };
         } else if (state.config.platform === PlatformType.ExpoWeb) {
             return async () => {
-                await this.configureBrowserTarget(input, state.config);
-                await this.configureApplicationType(input, state.config);
+                const totalSteps = 3;
+                await this.configurationProviderHelper.selectBrowserTarget(
+                    input,
+                    state.config,
+                    2,
+                    totalSteps,
+                );
+                await this.configurationProviderHelper.selectApplicationType(
+                    input,
+                    state.config,
+                    3,
+                    totalSteps,
+                );
                 state.config.url = "http://localhost:8081";
             };
         }
@@ -116,17 +126,5 @@ export class DebugConfigProvider extends BaseConfigProvider {
         if (config.useHermesEngine) {
             delete config.useHermesEngine;
         }
-    }
-
-    private async configureBrowserTarget(
-        input: MultiStepInput<DebugConfigurationState>,
-        config: Partial<ILaunchRequestArgs>,
-    ): Promise<InputStep<DebugConfigurationState> | void> {
-        await this.configurationProviderHelper.selectBrowserTarget(
-            input,
-            config,
-            4,
-            this.maxStepCount,
-        );
     }
 }
