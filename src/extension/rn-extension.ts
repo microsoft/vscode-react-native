@@ -49,6 +49,7 @@ import { SurveyService } from "./services/surveyService/surveyService";
 import { RNProjectObserver } from "./rnProjectObserver";
 import { StopPackager } from "./commands";
 import { PackagerStatus } from "./packagerStatusIndicator";
+import { DeviceStatusIndicator } from "./deviceStatusIndicator";
 
 nls.config({
     messageFormat: nls.MessageFormat.bundle,
@@ -233,6 +234,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             );
 
             EXTENSION_CONTEXT.subscriptions.push(sessionManager);
+            EXTENSION_CONTEXT.subscriptions.push(
+                new vscode.Disposable(() => DeviceStatusIndicator.dispose()),
+            );
 
             EXTENSION_CONTEXT.subscriptions.push(
                 DebugSessionBase.onDidTerminateRootDebugSession(terminateEvent => {

@@ -34,10 +34,7 @@ suite("DeviceStatusIndicator", function () {
             createStatusBarItemStub.returns(fakeItem);
         });
         teardown(() => {
-            const instance = (DeviceStatusIndicator as any).instance;
-            if (instance) {
-                instance.dispose();
-            }
+            DeviceStatusIndicator.dispose();
             createStatusBarItemStub.restore();
         });
         test("show should set correct icon and device name in text", function () {
@@ -71,6 +68,24 @@ suite("DeviceStatusIndicator", function () {
             const instance = (DeviceStatusIndicator as any).instance as DeviceStatusIndicator;
             instance.dispose();
             assert.strictEqual((DeviceStatusIndicator as any).instance, undefined);
+        });
+        test("static dispose before show should not create a status bar item", function () {
+            DeviceStatusIndicator.dispose();
+            assert.strictEqual(createStatusBarItemStub.callCount, 0);
+        });
+        test("static dispose should release the item once and allow it to be recreated", function () {
+            const nextItem = makeFakeStatusBarItem();
+            createStatusBarItemStub.onSecondCall().returns(nextItem);
+            DeviceStatusIndicator.show("Device A");
+
+            DeviceStatusIndicator.dispose();
+            DeviceStatusIndicator.dispose();
+            assert.ok((fakeItem.dispose as Sinon.SinonStub).calledOnce);
+
+            DeviceStatusIndicator.show("Device B");
+            assert.strictEqual(createStatusBarItemStub.callCount, 2);
+            assert.strictEqual(nextItem.text, "$(device-mobile) Device B");
+            assert.ok((nextItem.show as Sinon.SinonStub).calledOnce);
         });
     });
 });

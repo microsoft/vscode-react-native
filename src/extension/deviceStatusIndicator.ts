@@ -34,6 +34,10 @@ export class DeviceStatusIndicator implements Disposable {
         DeviceStatusIndicator.instance?.statusBarItem.hide();
     }
 
+    public static dispose(): void {
+        DeviceStatusIndicator.instance?.dispose();
+    }
+
     public dispose(): void {
         this.statusBarItem.dispose();
         DeviceStatusIndicator.instance = undefined;
