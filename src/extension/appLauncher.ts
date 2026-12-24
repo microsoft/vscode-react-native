@@ -520,8 +520,10 @@ export class AppLauncher {
         // Launch browser
         let browserFinder: BrowserHelper.IBrowserFinder;
         if (launchArgs.platform == PlatformType.ExpoWeb) {
+            let browserName: string;
             switch (launchArgs.browserTarget) {
                 case BROWSER_TYPES.Edge:
+                    browserName = "Edge";
                     browserFinder = new BrowserHelper.EdgeBrowserFinder(
                         process.env,
                         fs.promises,
@@ -530,6 +532,7 @@ export class AppLauncher {
                     break;
                 case BROWSER_TYPES.Chrome:
                 default:
+                    browserName = "Chrome";
                     browserFinder = new BrowserHelper.ChromeBrowserFinder(
                         process.env,
                         fs.promises,
@@ -537,27 +540,35 @@ export class AppLauncher {
                     );
             }
             const browserPath = (await browserFinder.findAll())[0];
-            if (browserPath) {
-                this.browserProc = child_process.spawn(browserPath.path, runArguments, {
-                    detached: true,
-                    stdio: ["ignore"],
-                });
-                this.browserProc.unref();
-                this.browserProc.on("error", err => {
-                    const errMsg = localize("BrowserError", "Browser error: {0}", err.message);
-                    this.logger.error(errMsg);
-                    this.browserStopEventEmitter.fire(err);
-                });
-                this.browserProc.once("exit", (code: number) => {
-                    const exitMessage = localize(
-                        "BrowserExit",
-                        "Browser has been closed with exit code: {0}",
-                        code,
-                    );
-                    this.logger.info(exitMessage);
-                    this.browserStopEventEmitter.fire(undefined);
-                });
+            if (!browserPath) {
+                throw new Error(
+                    localize(
+                        "ExpoWebBrowserNotFound",
+                        "Could not find {0}. Install {0} or select another installed browser in your debug configuration.",
+                        browserName,
+                    ),
+                );
             }
+
+            this.browserProc = child_process.spawn(browserPath.path, runArguments, {
+                detached: true,
+                stdio: ["ignore"],
+            });
+            this.browserProc.unref();
+            this.browserProc.on("error", err => {
+                const errMsg = localize("BrowserError", "Browser error: {0}", err.message);
+                this.logger.error(errMsg);
+                this.browserStopEventEmitter.fire(err);
+            });
+            this.browserProc.once("exit", (code: number) => {
+                const exitMessage = localize(
+                    "BrowserExit",
+                    "Browser has been closed with exit code: {0}",
+                    code,
+                );
+                this.logger.info(exitMessage);
+                this.browserStopEventEmitter.fire(undefined);
+            });
         }
     }
 

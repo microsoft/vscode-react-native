@@ -21,9 +21,8 @@ import {
     AndroidTargetManager,
 } from "../../src/extension/android/androidTargetManager";
 import { MobileTargetManager } from "../../src/extension/mobileTargetManager";
-import { ChildProcess } from "../../src/common/node/childProcess";
-import { PromiseUtil } from "../../src/common/node/promise";
 import { TargetType } from "../../src/extension/generalPlatform";
+import { ErrorHelper } from "../../src/common/error/errorHelper";
 import { InternalErrorCode } from "../../src/common/error/internalErrorCode";
 import { InternalError, NestedError } from "../../src/common/error/internalError";
 
@@ -48,35 +47,6 @@ suite("MobileTargetManager", function () {
     let showQuickPickStub: Sinon.SinonStub;
     let launchSimulatorStub: Sinon.SinonStub;
     let collectTargetsStub: Sinon.SinonStub;
-
-    const isMac = process.platform === "darwin";
-    const defaultPath = process.env[isMac ? "PATH" : "Path"];
-    const getPathWithoutEmulator = PromiseUtil.promiseCacheDecorator(async () => {
-        const cp = new ChildProcess();
-        const isWin = process.platform === "win32";
-        try {
-            const whereEmulatorOutput = isWin
-                ? await cp.execToString("where emulator", { env: process.env })
-                : await cp.execToString("which -a emulator", { env: process.env });
-            const pathsToEmulatorUtility = whereEmulatorOutput
-                .split("\n")
-                .filter(str => str.length)
-                .map(str => path.dirname(str));
-            return defaultPath
-                ?.split(isWin ? ";" : ":")
-                .filter(path => !pathsToEmulatorUtility.find(emuPath => emuPath === path))
-                .join(isWin ? ";" : ":");
-        } catch (error) {
-            console.log(error);
-            return defaultPath;
-        }
-    });
-
-    async function executeWithoutEmulator(func: () => any) {
-        process.env[isMac ? "PATH" : "Path"] = await getPathWithoutEmulator();
-        await func();
-        process.env[isMac ? "PATH" : "Path"] = defaultPath;
-    }
 
     async function checkTargetType(
         assertFun: () => Promise<void>,
@@ -422,6 +392,18 @@ suite("MobileTargetManager", function () {
             targetsForSelection = [];
         }
 
+        function setupWithoutEmulator() {
+            revertTargetsStates();
+            setupWithEmulatorCommands();
+            Sinon.stub(adbHelper, "getAvdsNames", async () => {
+                throw ErrorHelper.getNestedError(
+                    new Error("emulator not found"),
+                    InternalErrorCode.CommandFailed,
+                    "emulator -list-avds",
+                );
+            });
+        }
+
         suiteSetup(() => {
             revertTargetsStates = () => {
                 onlineSimulator1 = {
@@ -510,57 +492,35 @@ suite("MobileTargetManager", function () {
         });
 
         suite("Collect targets in case there is no 'emulator' utility in the PATH", function () {
-            suiteSetup(() => {
-                setupWithEmulatorCommands();
-            });
+            suiteSetup(setupWithoutEmulator);
 
             suiteTeardown(() => {
                 defaultSetup();
             });
 
             test(`Should not throw an error and collect only online targets in case the passed target type is undefined`, async function () {
-                await executeWithoutEmulator(async () => {
-                    try {
-                        await targetManager.collectTargets();
-                        assert.strictEqual(
-                            (await targetManager.getTargetList()).find(target => !target.isOnline),
-                            undefined,
-                            "Should collect only online targets",
-                        );
-                    } catch (error) {
-                        assert.fail(`Error has been thrown: ${error}`);
-                    }
-                });
-            }).timeout(10000);
+                await targetManager.collectTargets();
+                const targets = await targetManager.getTargetList();
+                assert.ok(targets.some(target => target.id === device1.id));
+                assert.ok(
+                    targets.every(target => target.isOnline),
+                    "Should collect only online targets",
+                );
+            });
             test(`Should not throw an error in case the passed target type equals '${TargetType.Device}'`, async function () {
-                await executeWithoutEmulator(async () => {
-                    try {
-                        await targetManager.collectTargets(TargetType.Device);
-                        assert.strictEqual(
-                            (await targetManager.getTargetList()).find(
-                                target => target.isVirtualTarget,
-                            ),
-                            undefined,
-                            "Should collect only devices",
-                        );
-                    } catch (error) {
-                        assert.fail(`Error has been thrown: ${error}`);
-                    }
-                });
+                await targetManager.collectTargets(TargetType.Device);
+                assert.ok(
+                    (await targetManager.getTargetList()).every(target => !target.isVirtualTarget),
+                    "Should collect only devices",
+                );
             });
             test(`Should throw an error in case the passed target type equals '${TargetType.Simulator}'`, async function () {
-                await executeWithoutEmulator(async () => {
-                    try {
-                        await targetManager.collectTargets(TargetType.Simulator);
-                        assert.fail(`Did not throw error.`);
-                    } catch (error) {
-                        if (error instanceof InternalError) {
-                            assert.strictEqual(error.errorCode, InternalErrorCode.CommandFailed);
-                        } else {
-                            throw error;
-                        }
-                    }
-                });
+                await assert.rejects(
+                    () => targetManager.collectTargets(TargetType.Simulator),
+                    (error: unknown) =>
+                        error instanceof InternalError &&
+                        error.errorCode === InternalErrorCode.CommandFailed,
+                );
             });
         });
 
@@ -571,89 +531,47 @@ suite("MobileTargetManager", function () {
         suite(
             "Target identification in case there is no 'emulator' utility in the PATH",
             function () {
-                suiteSetup(() => {
-                    setupWithEmulatorCommands();
-                });
+                suiteSetup(setupWithoutEmulator);
 
                 suiteTeardown(() => {
                     defaultSetup();
                 });
 
                 test(`Should not throw an error for the target equals ${TargetType.Simulator}`, async function () {
-                    await executeWithoutEmulator(async () => {
-                        await checkTargetType(
-                            async () =>
-                                assert.strictEqual(
-                                    await targetManager.isVirtualTarget(TargetType.Simulator),
-                                    true,
-                                    "Could not recognize any simulator",
-                                ),
-                            err => assert.fail(`Error has been thrown: ${err}`),
-                        );
-                    });
+                    assert.strictEqual(
+                        await targetManager.isVirtualTarget(TargetType.Simulator),
+                        true,
+                        "Could not recognize any simulator",
+                    );
                 });
                 test(`Should not throw an error for the target equals online emulator id`, async function () {
-                    await executeWithoutEmulator(async () => {
-                        await checkTargetType(
-                            async () =>
-                                assert.strictEqual(
-                                    await targetManager.isVirtualTarget(
-                                        onlineSimulator1.id as string,
-                                    ),
-                                    true,
-                                    "Could not recognize simulator id",
-                                ),
-                            err => assert.fail(`Error has been thrown: ${err}`),
-                        );
-                    });
+                    assert.strictEqual(
+                        await targetManager.isVirtualTarget(onlineSimulator1.id as string),
+                        true,
+                        "Could not recognize simulator id",
+                    );
                 });
                 test(`Should not throw an error for the target equals ${TargetType.Device}`, async function () {
-                    await executeWithoutEmulator(async () => {
-                        await checkTargetType(
-                            async () =>
-                                assert.strictEqual(
-                                    await targetManager.isVirtualTarget(TargetType.Device),
-                                    false,
-                                    "Could not recognize any device",
-                                ),
-                            err => assert.fail(`Error has been thrown: ${err}`),
-                        );
-                    });
+                    assert.strictEqual(
+                        await targetManager.isVirtualTarget(TargetType.Device),
+                        false,
+                        "Could not recognize any device",
+                    );
                 });
                 test(`Should not throw an error for the target equals device id`, async function () {
-                    await executeWithoutEmulator(async () => {
-                        await checkTargetType(
-                            async () =>
-                                assert.strictEqual(
-                                    await targetManager.isVirtualTarget(device1.id as string),
-                                    false,
-                                    "Could not recognize device id",
-                                ),
-                            err => assert.fail(`Error has been thrown: ${err}`),
-                        );
-                    });
+                    assert.strictEqual(
+                        await targetManager.isVirtualTarget(device1.id as string),
+                        false,
+                        "Could not recognize device id",
+                    );
                 });
                 test(`Should throw an error for the target equals emulator AVD name`, async function () {
-                    await executeWithoutEmulator(async () => {
-                        await checkTargetType(
-                            async () => {
-                                const isVirtualTarget = await targetManager.isVirtualTarget(
-                                    offlineSimulator1.name as string,
-                                );
-                                assert.fail(`Did not throw error and return ${isVirtualTarget}`);
-                            },
-                            (err: Error) => {
-                                if (err instanceof NestedError) {
-                                    assert.strictEqual(
-                                        err.innerError.errorCode,
-                                        InternalErrorCode.CommandFailed,
-                                    );
-                                } else {
-                                    throw err;
-                                }
-                            },
-                        );
-                    });
+                    await assert.rejects(
+                        () => targetManager.isVirtualTarget(offlineSimulator1.name as string),
+                        (error: unknown) =>
+                            error instanceof NestedError &&
+                            error.innerError.errorCode === InternalErrorCode.CommandFailed,
+                    );
                 });
             },
         );

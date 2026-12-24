@@ -30,6 +30,7 @@ suite("enableHermesCommand", function () {
             getPackager: () => ({
                 getProjectPath: () => projectPath,
             }),
+            getOrUpdateNodeModulesRoot: () => projectPath,
         };
     }
 
@@ -44,6 +45,12 @@ suite("enableHermesCommand", function () {
             debug: Sinon.stub(),
         },
     ) {
+        const getVersionsStub = Sinon.stub().returns(
+            Promise.resolve({ reactNativeVersion: "0.80.0" }),
+        );
+        const showWarningMessageStub = Sinon.stub().returns(Promise.resolve(undefined));
+        const openExternalStub = Sinon.stub().returns(Promise.resolve(true));
+
         class FakeFileSystem {
             public writeFile = writeFileStub;
         }
@@ -62,6 +69,15 @@ suite("enableHermesCommand", function () {
             vscode: {
                 window: {
                     showQuickPick: showQuickPickStub,
+                    showWarningMessage: showWarningMessageStub,
+                },
+                Uri: { parse: (uri: string) => uri },
+                env: { openExternal: openExternalStub },
+            },
+            "../../common/projectVersionHelper": {
+                ProjectVersionHelper: {
+                    getReactNativePackageVersionsFromNodeModules: getVersionsStub,
+                    isCanaryVersion: (version: string) => version.startsWith("0.0."),
                 },
             },
             "../../common/node/fileSystem": {
@@ -88,6 +104,9 @@ suite("enableHermesCommand", function () {
         return {
             EnableHermes: module.EnableHermes,
             logger,
+            getVersionsStub,
+            showWarningMessageStub,
+            openExternalStub,
         };
     }
 
@@ -170,7 +189,11 @@ suite("enableHermesCommand", function () {
         showQuickPickStub.onSecondCall().returns(Promise.resolve("true"));
         const writeFileStub = Sinon.stub().returns(Promise.resolve());
         const spawnStub = Sinon.stub().returns(Promise.resolve());
-        const { EnableHermes } = createCommandModule(showQuickPickStub, writeFileStub, spawnStub);
+        const { EnableHermes, getVersionsStub } = createCommandModule(
+            showQuickPickStub,
+            writeFileStub,
+            spawnStub,
+        );
 
         await runCommand(EnableHermes);
 
@@ -180,6 +203,7 @@ suite("enableHermesCommand", function () {
             writeFileStub.firstCall.args[1],
             "android.useAndroidX=true\nhermesEnabled=true",
         );
+        assert.strictEqual(getVersionsStub.called, false);
         assert.strictEqual(spawnStub.called, false);
     });
 
@@ -203,6 +227,131 @@ suite("enableHermesCommand", function () {
             "android.useAndroidX=true\n# hermesEnabled=false \nhermesEnabled=true",
         );
         assert.strictEqual(spawnStub.called, false);
+    });
+
+    for (const platform of ["Android", "iOS"]) {
+        for (const version of ["0.81.0", "0.82.0", "0.0.0"]) {
+            test(`should block disabling Hermes on ${platform} for React Native ${version}`, async function () {
+                const showQuickPickStub = Sinon.stub();
+                showQuickPickStub.onFirstCall().returns(Promise.resolve(platform));
+                showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+                const writeFileStub = Sinon.stub().returns(Promise.resolve());
+                const spawnStub = Sinon.stub().returns(Promise.resolve());
+                const stubs = createCommandModule(showQuickPickStub, writeFileStub, spawnStub);
+                stubs.getVersionsStub.returns(Promise.resolve({ reactNativeVersion: version }));
+
+                await runCommand(stubs.EnableHermes);
+
+                assert.strictEqual(stubs.getVersionsStub.calledWithExactly(tempDir), true);
+                assert.strictEqual(stubs.showWarningMessageStub.calledOnce, true);
+                assert.strictEqual(writeFileStub.called, false);
+                assert.strictEqual(spawnStub.called, false);
+                assert.strictEqual(stubs.openExternalStub.called, false);
+            });
+        }
+    }
+
+    test("should open JSC instructions when requested", async function () {
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve("Android"));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const spawnStub = Sinon.stub().returns(Promise.resolve());
+        const stubs = createCommandModule(showQuickPickStub, writeFileStub, spawnStub);
+        stubs.getVersionsStub.returns(Promise.resolve({ reactNativeVersion: "0.81.0" }));
+        stubs.showWarningMessageStub.returns(Promise.resolve("Open JSC setup instructions"));
+
+        await runCommand(stubs.EnableHermes);
+
+        assert.strictEqual(
+            stubs.openExternalStub.calledWithExactly(
+                "https://github.com/react-native-community/javascriptcore#installation",
+            ),
+            true,
+        );
+        assert.strictEqual(writeFileStub.called, false);
+        assert.strictEqual(spawnStub.called, false);
+    });
+
+    test("should not disable Hermes when the React Native version is invalid", async function () {
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve("Android"));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const spawnStub = Sinon.stub().returns(Promise.resolve());
+        const stubs = createCommandModule(showQuickPickStub, writeFileStub, spawnStub);
+        stubs.getVersionsStub.returns(Promise.resolve({ reactNativeVersion: "SemverInvalid" }));
+
+        await assert.rejects(() => runCommand(stubs.EnableHermes), /unable to determine/);
+
+        assert.strictEqual(writeFileStub.called, false);
+        assert.strictEqual(spawnStub.called, false);
+    });
+
+    test("should not disable Hermes when reading the React Native version fails", async function () {
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve("Android"));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const spawnStub = Sinon.stub().returns(Promise.resolve());
+        const stubs = createCommandModule(showQuickPickStub, writeFileStub, spawnStub);
+        const error = new Error("React Native version unavailable");
+        stubs.getVersionsStub.returns(Promise.reject(error));
+
+        await assert.rejects(
+            () => runCommand(stubs.EnableHermes),
+            (actual: unknown) => actual === error,
+        );
+
+        assert.strictEqual(writeFileStub.called, false);
+        assert.strictEqual(spawnStub.called, false);
+    });
+
+    test("should disable Hermes on Android for React Native 0.80", async function () {
+        const androidPath = path.join(tempDir, "android");
+        const gradleFilePath = path.join(androidPath, "gradle.properties");
+        fs.mkdirSync(androidPath, { recursive: true });
+        fs.writeFileSync(gradleFilePath, "hermesEnabled=true");
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve("Android"));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const spawnStub = Sinon.stub().returns(Promise.resolve());
+        const stubs = createCommandModule(showQuickPickStub, writeFileStub, spawnStub);
+
+        await runCommand(stubs.EnableHermes);
+
+        assert.strictEqual(
+            writeFileStub.calledWithExactly(gradleFilePath, "hermesEnabled=false"),
+            true,
+        );
+        assert.strictEqual(stubs.showWarningMessageStub.called, false);
+        assert.strictEqual(spawnStub.called, false);
+    });
+
+    test("should disable Hermes on iOS for React Native 0.80", async function () {
+        const iosPath = path.join(tempDir, "ios");
+        const podfilePath = path.join(iosPath, "Podfile");
+        fs.mkdirSync(iosPath, { recursive: true });
+        fs.writeFileSync(podfilePath, "use_react_native!(\n    :hermes_enabled => true\n)");
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve("iOS"));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve("false"));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const spawnStub = Sinon.stub().returns(Promise.resolve());
+        const stubs = createCommandModule(showQuickPickStub, writeFileStub, spawnStub);
+
+        await runCommand(stubs.EnableHermes);
+
+        assert.strictEqual(
+            writeFileStub.calledWithExactly(
+                podfilePath,
+                "use_react_native!(\n    :hermes_enabled => false\n)",
+            ),
+            true,
+        );
+        assert.strictEqual(spawnStub.calledWithExactly("pod", ["install"]), true);
+        assert.strictEqual(stubs.showWarningMessageStub.called, false);
     });
 
     for (const value of ["true", "false"]) {
