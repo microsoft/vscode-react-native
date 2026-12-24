@@ -7,6 +7,7 @@ import { EntryPointHandler } from "../../../common/entryPointHandler";
 import { ErrorHelper } from "../../../common/error/errorHelper";
 import { InternalError } from "../../../common/error/internalError";
 import { InternalErrorCode } from "../../../common/error/internalErrorCode";
+import { isWorkspaceTrusted } from "../../../common/extensionHelper";
 import { AppLauncher } from "../../appLauncher";
 import { PlatformType } from "../../launchArgs";
 import { OutputChannelLogger } from "../../log/OutputChannelLogger";
@@ -101,15 +102,6 @@ export abstract class Command<ArgT extends unknown[] = never[]> {
                 this.project?.getPackager().getProjectPath() || undefined,
                 this.label,
             );
-        }
-
-        function isWorkspaceTrusted() {
-            // Remove after updating supported VS Code engine version to 1.57.0
-            if (typeof (vscode.workspace as any).isTrusted === "boolean") {
-                return (vscode.workspace as any).isTrusted;
-            }
-
-            return true;
         }
     }
 

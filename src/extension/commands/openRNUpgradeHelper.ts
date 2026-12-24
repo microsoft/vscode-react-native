@@ -38,6 +38,9 @@ export class OpenRNUpgradeHelper extends Command {
                 placeHolder: "Select type for your react native project",
             },
         );
+        if (item === undefined) {
+            return;
+        }
 
         logger.info(
             localize("OpenInWebBrowser", "Open react native upgrade helper in web browser."),

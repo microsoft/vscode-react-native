@@ -160,6 +160,7 @@ The full list of commands is:
 - `Enable Hermes` lets you choose platform and enable/disable Hermes:
   - Android: updates the `hermesEnabled` property in `android/gradle.properties`.
   - iOS: updates `:hermes_enabled` in `ios/Podfile` and runs `pod install`.
+  - Disabling Hermes requires the installed React Native version to be detectable. For React Native 0.81 or later (and canary builds), it is blocked. To use JavaScriptCore, follow the [community JavaScriptCore setup instructions](https://github.com/react-native-community/javascriptcore#installation) manually; the community package requires the New Architecture.
 - `Expo prebuild` runs `npx expo prebuild` from your project root.
 - `Kill Port` prompts for a port number and runs `npx kill-port <port>`.
 
@@ -717,11 +718,11 @@ For example:
 
 ## Remote JavaScript Debugging (Deprecated)
 
-Remote JavaScript debugging is deprecated by react-native team from [0.73](https://reactnative.dev/docs/0.75/other-debugging-methods#remote-javascript-debugging-deprecated) and may be removed officially at any time.
+Remote JavaScript Debugging was deprecated in React Native 0.73 and [removed in React Native 0.79](https://reactnative.dev/docs/other-debugging-methods#remote-javascript-debugging-removed). The `Attach to packager`, `Debug Android`, and `Debug iOS` configurations are legacy and only work with React Native versions before 0.79, where Remote JavaScript Debugging is available.
 
-**We strongly recommend to use [Hermes engine and direct debugging](#hermes-engine-and-direct-debugging-recommended) in your application.**
+For React Native 0.79 and later, use the corresponding [Hermes direct debugging](#hermes-engine-and-direct-debugging-recommended) configurations: [Attach to Hermes application](#attach-to-hermes-application), [Debug Android Hermes](#android-hermes-debugging), and [Debug iOS Hermes](#ios-hermes-debugging).
 
-Below config showed classic debug mode in extension. With the version update of react-native, some features of Remote JavaScript Debugging may become unavailable, we will remove it from extension in the future if it's totally removed officially.
+The following is an example of a legacy classic configuration:
 
 ```json
 {
@@ -999,6 +1000,8 @@ To specify a subfolder in which the react-native project is located, set `react-
   }
 }
 ```
+
+Dynamic debug configurations detect Hermes support in the configured project root.
 
 ## Configure an Android LogCat Monitor
 
