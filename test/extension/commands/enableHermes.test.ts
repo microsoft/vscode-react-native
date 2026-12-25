@@ -380,6 +380,74 @@ suite("enableHermesCommand", function () {
         });
     }
 
+    async function selectOnIOS(podfile: string, ...selections: string[]) {
+        const podfilePath = path.join(tempDir, "ios", "Podfile");
+        fs.mkdirSync(path.dirname(podfilePath), { recursive: true });
+        fs.writeFileSync(podfilePath, podfile);
+        const showQuickPickStub = Sinon.stub();
+        selections.forEach((selection, index) => {
+            showQuickPickStub.onCall(index * 2).returns(Promise.resolve("iOS"));
+            showQuickPickStub.onCall(index * 2 + 1).returns(Promise.resolve(selection));
+        });
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const spawnStub = Sinon.stub().returns(Promise.resolve());
+        const { EnableHermes } = createCommandModule(showQuickPickStub, writeFileStub, spawnStub);
+
+        for (let i = 0; i < selections.length; i++) {
+            await runCommand(EnableHermes);
+            if (writeFileStub.called) {
+                fs.writeFileSync(podfilePath, writeFileStub.lastCall.args[1]);
+            }
+        }
+
+        return { podfile: fs.readFileSync(podfilePath, "utf-8"), installs: spawnStub.callCount };
+    }
+
+    const getPodfile = (value: string) =>
+        `use_react_native!(\n    :path => config[:reactNativePath],\n    :hermes_enabled => ${value}\n)\n`;
+    const expoValue =
+        "podfile_properties['expo.jsEngine'] == nil || podfile_properties['expo.jsEngine'] == 'hermes'";
+
+    for (const value of [expoValue, "flags[:hermes_enabled]"]) {
+        for (const selection of ["true", "false"]) {
+            for (const rest of [",", "", ", # engine", ",\r", " ,", "\t,", ",\t# engine"]) {
+                test(`should replace the whole iOS template value ${JSON.stringify(
+                    value + rest,
+                )} with ${selection}`, async function () {
+                    assert.deepStrictEqual(await selectOnIOS(getPodfile(value + rest), selection), {
+                        podfile: getPodfile(selection + rest),
+                        installs: 1,
+                    });
+                });
+            }
+        }
+    }
+
+    test("should change an iOS template value once when the same selection is made twice", async function () {
+        assert.deepStrictEqual(await selectOnIOS(getPodfile(`${expoValue},`), "true", "true"), {
+            podfile: getPodfile("true,"),
+            installs: 1,
+        });
+    });
+
+    for (const [value, expected] of [
+        ["true,", "false,"],
+        ["ENV['X'] == '1',", "false['X'] == '1',"],
+        [
+            "flags[:hermes_enabled] ||\n        ENV['X'],",
+            "false[:hermes_enabled] ||\n        ENV['X'],",
+        ],
+    ]) {
+        test(`should replace only the first word of the iOS value ${JSON.stringify(
+            value,
+        )}`, async function () {
+            assert.deepStrictEqual(await selectOnIOS(getPodfile(value), "false"), {
+                podfile: getPodfile(expected),
+                installs: 1,
+            });
+        });
+    }
+
     test("should update iOS hermes flag and install pods", async function () {
         const iosPath = path.join(tempDir, "ios");
         const podfilePath = path.join(iosPath, "Podfile");
