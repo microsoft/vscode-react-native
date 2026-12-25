@@ -32,6 +32,11 @@ export class OutputVerifier {
     }
 
     public async process(spawnResult: ISpawnResult): Promise<void> {
+        // Unlike exit, close is emitted after the process's stdio streams have closed.
+        const outputClosed = new Promise<void>(resolve => {
+            spawnResult.spawnedProcess.once("close", () => resolve());
+        });
+
         // Store all output
         this.store(spawnResult.stdout, newContent => {
             this.output += newContent;
@@ -49,6 +54,8 @@ export class OutputVerifier {
         } catch (error) {
             processError = error as any;
         }
+
+        await outputClosed;
 
         const failurePatterns = await this.generatePatternToFailure();
         const patternsError = this.findAnyFailurePattern(failurePatterns);

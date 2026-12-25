@@ -3,26 +3,43 @@
 
 import assert = require("assert");
 import { EventEmitter } from "events";
+import { ChildProcess } from "child_process";
 import { OutputVerifier, PatternToFailure } from "../../src/common/outputVerifier";
 
-function makeSpawnResult(stdoutLines: string[], stderrLines: string[], outcomeError?: Error) {
+function makeSpawnResult(
+    stdoutLines: string[],
+    stderrLines: string[],
+    outcomeError?: Error,
+    outputAfterOutcome = false,
+) {
     const stdout = new EventEmitter() as NodeJS.ReadableStream;
     const stderr = new EventEmitter() as NodeJS.ReadableStream;
     const stdin = new EventEmitter() as NodeJS.WritableStream;
-    const spawnedProcess = {} as any;
+    const spawnedProcess = new EventEmitter() as ChildProcess;
 
     const outcome = new Promise<void>((resolve, reject) => {
         setImmediate(() => {
-            for (const line of stdoutLines) {
-                stdout.emit("data", Buffer.from(line));
-            }
-            for (const line of stderrLines) {
-                stderr.emit("data", Buffer.from(line));
+            const finishOutput = () => {
+                for (const line of stdoutLines) {
+                    stdout.emit("data", Buffer.from(line));
+                }
+                for (const line of stderrLines) {
+                    stderr.emit("data", Buffer.from(line));
+                }
+                stdout.emit("end");
+                stderr.emit("end");
+                spawnedProcess.emit("close", outcomeError ? 1 : 0, null);
+            };
+            if (!outputAfterOutcome) {
+                finishOutput();
             }
             if (outcomeError) {
                 reject(outcomeError);
             } else {
                 resolve();
+            }
+            if (outputAfterOutcome) {
+                setImmediate(finishOutput);
             }
         });
     });
@@ -31,6 +48,46 @@ function makeSpawnResult(stdoutLines: string[], stderrLines: string[], outcomeEr
 }
 
 suite("OutputVerifier", function () {
+    test("should include success output received after the process outcome resolves", async function () {
+        const verifier = new OutputVerifier(
+            () => Promise.resolve(["BUILD SUCCEEDED"]),
+            () => Promise.resolve([]),
+            "iOS",
+        );
+
+        await verifier.process(makeSpawnResult(["BUILD SUCCEEDED"], [], undefined, true));
+    });
+
+    test("should detect failure output received after the process outcome resolves", async function () {
+        const verifier = new OutputVerifier(
+            () => Promise.resolve([]),
+            () => Promise.resolve([{ pattern: "BUILD FAILED", errorCode: 203 }]),
+            "iOS",
+        );
+
+        await assert.rejects(() =>
+            verifier.process(makeSpawnResult([], ["BUILD FAILED"], undefined, true)),
+        );
+    });
+
+    test("should augment the original process error with failure output received after exit", async function () {
+        const verifier = new OutputVerifier(
+            () => Promise.resolve([]),
+            () => Promise.resolve([{ pattern: "BUILD FAILED", errorCode: 203 }]),
+            "iOS",
+        );
+        const processError = new Error("process exited with code 1");
+
+        await assert.rejects(
+            () => verifier.process(makeSpawnResult([], ["BUILD FAILED"], processError, true)),
+            (error: Error) => {
+                assert.strictEqual(error, processError);
+                assert.ok(error.message.includes("203"));
+                return true;
+            },
+        );
+    });
+
     test("should resolve when all success patterns are found on stdout", async function () {
         const verifier = new OutputVerifier(
             () => Promise.resolve(["BUILD SUCCEEDED", "Launched"]),
