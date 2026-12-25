@@ -5,15 +5,18 @@ import assert = require("assert");
 import * as path from "path";
 import * as fs from "fs";
 import * as vscode from "vscode";
+import * as semver from "semver";
 import { ErrorHelper } from "../../common/error/errorHelper";
 import { InternalErrorCode } from "../../common/error/internalErrorCode";
 import { FileSystem } from "../../common/node/fileSystem";
+import { ProjectVersionHelper } from "../../common/projectVersionHelper";
 import { OutputChannelLogger } from "../log/OutputChannelLogger";
 import { CommandExecutor } from "../../common/commandExecutor";
 import { AppLauncher } from "../appLauncher";
 import { Command } from "./util/command";
 
 const logger = OutputChannelLogger.getMainChannel();
+const JSC_SETUP_URL = "https://github.com/react-native-community/javascriptcore#installation";
 
 export class EnableHermes extends Command {
     codeName = "hermesEnable";
@@ -38,6 +41,33 @@ export class EnableHermes extends Command {
         }
 
         const projectRoot = this.project.getPackager().getProjectPath();
+
+        if (isHermesEnabled === "false") {
+            const nodeModulesRoot = this.project.getOrUpdateNodeModulesRoot();
+            const { reactNativeVersion } =
+                await ProjectVersionHelper.getReactNativePackageVersionsFromNodeModules(
+                    nodeModulesRoot,
+                );
+            if (!semver.valid(reactNativeVersion)) {
+                throw new Error(
+                    `Cannot disable Hermes: unable to determine the React Native version (${reactNativeVersion}).`,
+                );
+            }
+            if (
+                ProjectVersionHelper.isCanaryVersion(reactNativeVersion) ||
+                semver.gte(reactNativeVersion, "0.81.0")
+            ) {
+                const action = "Open JSC setup instructions";
+                const selected = await vscode.window.showWarningMessage(
+                    "Disabling Hermes for React Native 0.81 or later or canary builds requires the community JavaScriptCore package and native configuration. No files were changed; follow the setup instructions to switch manually.",
+                    action,
+                );
+                if (selected === action) {
+                    await vscode.env.openExternal(vscode.Uri.parse(JSC_SETUP_URL));
+                }
+                return;
+            }
+        }
 
         if (type === "iOS") {
             const podfilePath = path.join(projectRoot, "ios", "Podfile");
@@ -88,11 +118,11 @@ export class EnableHermes extends Command {
 
             const gradleFileContent = fs.readFileSync(gradleFilePath, "utf-8");
             const hermesMatches = gradleFileContent.match(
-                /^([ \t]*)(#\s*)?hermesEnabled\s*=\s*\w*/m,
+                /^([\t ]*)(#\s*)?hermesEnabled\s*=\s*\w*/m,
             );
             if (hermesMatches && !hermesMatches[2]) {
                 const updatedHermes = gradleFileContent.replace(
-                    /^([ \t]*)hermesEnabled\s*=\s*\w*/m,
+                    /^([\t ]*)hermesEnabled\s*=\s*\w*/m,
                     `$1hermesEnabled=${isHermesEnabled}`,
                 );
                 await this.nodeFileSystem.writeFile(gradleFilePath, updatedHermes);
