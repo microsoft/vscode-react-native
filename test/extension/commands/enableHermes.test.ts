@@ -410,7 +410,7 @@ suite("enableHermesCommand", function () {
 
     for (const value of [expoValue, "flags[:hermes_enabled]"]) {
         for (const selection of ["true", "false"]) {
-            for (const rest of [",", "", ", # engine", ",\r"]) {
+            for (const rest of [",", "", ", # engine", ",\r", " ,", "\t,", ",\t# engine"]) {
                 test(`should replace the whole iOS template value ${JSON.stringify(
                     value + rest,
                 )} with ${selection}`, async function () {

@@ -19,7 +19,7 @@ const logger = OutputChannelLogger.getMainChannel();
 const JSC_SETUP_URL = "https://github.com/react-native-community/javascriptcore#installation";
 // The `:hermes_enabled` conditions in the Podfile templates of Expo (SDK 48 to 58) and React Native (0.68, 0.69, 0.71 and 0.72)
 const TEMPLATE_HERMES_VALUE =
-    /(?:podfile_properties\['expo\.jsEngine'] +== +nil +\|\| +podfile_properties\['expo\.jsEngine'] +== +'hermes'|flags\[:hermes_enabled])(?=,? *(?:#[^\n]*)?\r?(?:\n|$))/
+    /(?:podfile_properties\['expo\.jsEngine'] +== +nil +\|\| +podfile_properties\['expo\.jsEngine'] +== +'hermes'|flags\[:hermes_enabled])(?=[\t ]*,?[\t ]*(?:#[^\n]*)?\r?(?:\n|$))/
         .source;
 
 export class EnableHermes extends Command {
