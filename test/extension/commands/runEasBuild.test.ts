@@ -29,6 +29,8 @@ jobs:
         mkdirSyncStub = Sinon.stub(),
         showErrorMessageStub = Sinon.stub(),
     ) {
+        const showInformationMessageStub = Sinon.stub();
+
         class FakeReactNativeCommand {
             public static formInstance(this: new () => any): any {
                 return new this();
@@ -44,6 +46,7 @@ jobs:
             vscode: {
                 window: {
                     showErrorMessage: showErrorMessageStub,
+                    showInformationMessage: showInformationMessageStub,
                 },
             },
             "../../common/error/errorHelper": {
@@ -67,6 +70,7 @@ jobs:
             writeFileSyncStub,
             mkdirSyncStub,
             showErrorMessageStub,
+            showInformationMessageStub,
         };
     }
 
@@ -101,25 +105,37 @@ jobs:
         assert.strictEqual(mkdirSyncStub.called, false);
     });
 
-    test("should not write eas.json when it already exists", async function () {
-        const { runEasBuild, writeFileSyncStub } = createCommandModule();
+    test("should show an informational message without writing when both files already exist", async function () {
+        const {
+            runEasBuild,
+            writeFileSyncStub,
+            mkdirSyncStub,
+            showErrorMessageStub,
+            showInformationMessageStub,
+        } = createCommandModule();
 
         await runCommand(runEasBuild, projectRootPath);
 
-        assert.strictEqual(
-            writeFileSyncStub.calledWith(path.join(projectRootPath, "eas.json")),
-            false,
+        Sinon.assert.calledOnce(showInformationMessageStub);
+        Sinon.assert.calledWithExactly(
+            showInformationMessageStub,
+            "EAS configuration files already exist. No changes were made.",
         );
+        Sinon.assert.notCalled(showErrorMessageStub);
+        Sinon.assert.notCalled(writeFileSyncStub);
+        Sinon.assert.notCalled(mkdirSyncStub);
     });
 
-    test("should write an empty eas.json using UTF-8 when it is missing", async function () {
+    test("should write only eas.json when the workflow already exists", async function () {
         const existsSyncStub = Sinon.stub();
         existsSyncStub.onFirstCall().returns(false);
         existsSyncStub.onSecondCall().returns(true);
-        const { runEasBuild, writeFileSyncStub } = createCommandModule(existsSyncStub);
+        const { runEasBuild, writeFileSyncStub, mkdirSyncStub, showInformationMessageStub } =
+            createCommandModule(existsSyncStub);
 
         await runCommand(runEasBuild, projectRootPath);
 
+        Sinon.assert.calledOnce(writeFileSyncStub);
         assert.strictEqual(
             writeFileSyncStub.calledWithExactly(
                 path.join(projectRootPath, "eas.json"),
@@ -128,28 +144,15 @@ jobs:
             ),
             true,
         );
+        Sinon.assert.notCalled(mkdirSyncStub);
+        Sinon.assert.notCalled(showInformationMessageStub);
     });
 
-    test("should not create or write the workflow when it already exists", async function () {
-        const { runEasBuild, writeFileSyncStub, mkdirSyncStub } = createCommandModule();
-
-        await runCommand(runEasBuild, projectRootPath);
-
-        const workflowFilePath = path.join(
-            projectRootPath,
-            ".eas",
-            "workflows",
-            "create-production-builds.yml",
-        );
-        assert.strictEqual(mkdirSyncStub.called, false);
-        assert.strictEqual(writeFileSyncStub.calledWith(workflowFilePath), false);
-    });
-
-    test("should create the workflow folder and file when the workflow is missing", async function () {
+    test("should create only the workflow folder and file when eas.json already exists", async function () {
         const existsSyncStub = Sinon.stub();
         existsSyncStub.onFirstCall().returns(true);
         existsSyncStub.onSecondCall().returns(false);
-        const { runEasBuild, writeFileSyncStub, mkdirSyncStub } =
+        const { runEasBuild, writeFileSyncStub, mkdirSyncStub, showInformationMessageStub } =
             createCommandModule(existsSyncStub);
 
         await runCommand(runEasBuild, projectRootPath);
@@ -160,10 +163,12 @@ jobs:
             mkdirSyncStub.calledWithExactly(workflowFolderPath, { recursive: true }),
             true,
         );
+        Sinon.assert.calledOnce(writeFileSyncStub);
         assert.strictEqual(
             writeFileSyncStub.calledWithExactly(workflowFilePath, workflowContent, "utf8"),
             true,
         );
+        Sinon.assert.notCalled(showInformationMessageStub);
     });
 
     test("should show an error when writing a file fails", async function () {
