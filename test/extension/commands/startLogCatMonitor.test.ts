@@ -4,6 +4,9 @@
 import assert = require("assert");
 import Sinon = require("sinon");
 import proxyquire = require("proxyquire");
+import { CancellationError } from "vscode";
+import { IMobileTarget } from "../../../src/extension/mobileTarget";
+import { TargetSelectionOptions } from "../../../src/extension/mobileTargetManager";
 
 suite("startLogCatMonitorCommand", function () {
     function createMockProject(
@@ -21,10 +24,12 @@ suite("startLogCatMonitorCommand", function () {
     }
 
     function createCommandModule(
-        selectedTarget: any,
+        selection:
+            | IMobileTarget
+            | undefined
+            | ((options?: TargetSelectionOptions) => Promise<undefined>),
         startStub = Sinon.stub().returns(Promise.resolve()),
     ) {
-        const selectAndPrepareTargetStub = Sinon.stub().returns(Promise.resolve(selectedTarget));
         const delMonitorStub = Sinon.stub();
         const addMonitorStub = Sinon.stub();
         const showErrorMessageStub = Sinon.stub();
@@ -56,11 +61,17 @@ suite("startLogCatMonitorCommand", function () {
                 assert.ok(adbHelper instanceof FakeAdbHelper);
             }
 
-            async selectAndPrepareTarget(filter: (target: any) => boolean): Promise<any> {
-                if (selectedTarget) {
-                    assert.strictEqual(filter(selectedTarget), selectedTarget.isOnline);
+            async selectAndPrepareTarget(
+                filter: (target: IMobileTarget) => boolean,
+                options?: TargetSelectionOptions,
+            ): Promise<IMobileTarget | undefined> {
+                if (typeof selection === "function") {
+                    return selection(options);
                 }
-                return selectAndPrepareTargetStub(filter);
+                if (selection) {
+                    assert.strictEqual(filter(selection), selection.isOnline);
+                }
+                return selection;
             }
         }
 
@@ -79,6 +90,7 @@ suite("startLogCatMonitorCommand", function () {
             "../../../src/extension/commands/startLogCatMonitor",
             {
                 vscode: {
+                    CancellationError,
                     window: {
                         showErrorMessage: showErrorMessageStub,
                     },
@@ -124,7 +136,6 @@ suite("startLogCatMonitorCommand", function () {
         return {
             StartLogCatMonitor: module.StartLogCatMonitor,
             adbHelperConstructorStub,
-            selectAndPrepareTargetStub,
             delMonitorStub,
             addMonitorStub,
             showErrorMessageStub,
@@ -146,21 +157,58 @@ suite("startLogCatMonitorCommand", function () {
         await command.baseFn();
     }
 
-    test("should show an error and not start a monitor when no online target is selected", async function () {
+    test("should show an error and not start a monitor when no online target is available", async function () {
         const { StartLogCatMonitor, delMonitorStub, addMonitorStub, showErrorMessageStub } =
             createCommandModule(undefined);
 
         await runCommand(StartLogCatMonitor);
 
         assert.strictEqual(showErrorMessageStub.calledOnce, true);
+        assert.strictEqual(
+            showErrorMessageStub.calledWithExactly(
+                "Could not find a proper online Android device to start a LogCat monitor",
+            ),
+            true,
+        );
         assert.strictEqual(delMonitorStub.called, false);
         assert.strictEqual(addMonitorStub.called, false);
+    });
+
+    test("should leave monitors unchanged and show no error when the device picker is dismissed", async function () {
+        const startStub = Sinon.stub().returns(Promise.resolve());
+        const { StartLogCatMonitor, showErrorMessageStub, delMonitorStub, addMonitorStub } =
+            createCommandModule(async options => {
+                if (options?.throwOnCancel) {
+                    throw new CancellationError();
+                }
+                return undefined;
+            }, startStub);
+
+        await runCommand(StartLogCatMonitor);
+
+        Sinon.assert.notCalled(showErrorMessageStub);
+        Sinon.assert.notCalled(delMonitorStub);
+        Sinon.assert.notCalled(addMonitorStub);
+        Sinon.assert.notCalled(startStub);
+    });
+
+    test("should propagate unexpected device selection errors", async function () {
+        const error = new Error("device discovery failed");
+        const { StartLogCatMonitor } = createCommandModule(async () => {
+            throw error;
+        });
+
+        await assert.rejects(
+            () => runCommand(StartLogCatMonitor),
+            (actual: unknown) => actual === error,
+        );
     });
 
     test("should replace the previous monitor and start a new LogCat monitor", async function () {
         const target = {
             id: "emulator-5554",
             isOnline: true,
+            isVirtualTarget: true,
         };
         const startStub = Sinon.stub().returns(Promise.resolve());
         const { StartLogCatMonitor, delMonitorStub, addMonitorStub, logCatMonitorConstructorStub } =
@@ -179,6 +227,7 @@ suite("startLogCatMonitorCommand", function () {
         const target = {
             id: "device",
             isOnline: true,
+            isVirtualTarget: false,
         };
         const projectPath = "testProject";
         const nodeModulesRoot = "testProject/node_modules";
@@ -209,6 +258,7 @@ suite("startLogCatMonitorCommand", function () {
         const target = {
             id: "device",
             isOnline: true,
+            isVirtualTarget: false,
         };
         const startStub = Sinon.stub().returns(Promise.reject(new Error("logcat failed")));
         const { StartLogCatMonitor, logger } = createCommandModule(target, startStub);
