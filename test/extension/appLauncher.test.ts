@@ -197,6 +197,32 @@ suite("appLauncher", function () {
     });
 
     suite("launchBrowser", function () {
+        for (const [browserTarget, browserName, finder] of [
+            [BROWSER_TYPES.Chrome, "Chrome", BrowserHelper.ChromeBrowserFinder],
+            [BROWSER_TYPES.Edge, "Edge", BrowserHelper.EdgeBrowserFinder],
+        ] as const) {
+            test(`reports that ${browserName} could not be found`, async function () {
+                const launcher = await AppLauncher.getOrCreateAppLauncherByProjectRootPath(
+                    sampleReactNativeProjectDir,
+                );
+                const browserFinder = sinon
+                    .stub(finder.prototype, "findAll")
+                    .returns(Promise.resolve([]));
+                const spawn = sinon.stub(childProcess, "spawn");
+                try {
+                    await assert.rejects(
+                        launcher.launchBrowser({ platform: PlatformType.ExpoWeb, browserTarget }),
+                        new RegExp(`Could not find ${browserName}`),
+                    );
+                    sinon.assert.notCalled(spawn);
+                } finally {
+                    spawn.restore();
+                    browserFinder.restore();
+                    ProjectsStorage.delFolder(launcher.getWorkspaceFolder());
+                }
+            });
+        }
+
         test("expo web launch on edge browser", async function () {
             // test for windows only
             if (os.platform() === "win32") {

@@ -6,7 +6,15 @@ import Sinon = require("sinon");
 import proxyquire = require("proxyquire");
 import * as vscode from "vscode";
 import { PlatformType } from "../../../src/extension/launchArgs";
-import { DEBUG_TYPES } from "../../../src/extension/debuggingConfiguration/debugConfigTypesAndConstants";
+import {
+    BROWSER_TYPES,
+    DEBUG_TYPES,
+} from "../../../src/extension/debuggingConfiguration/debugConfigTypesAndConstants";
+import {
+    IQuickPickParameters,
+    MultiStepInput,
+} from "../../../src/extension/debuggingConfiguration/multiStepInput";
+import { ReactNativeDebugConfigProvider } from "../../../src/extension/debuggingConfiguration/reactNativeDebugConfigProvider";
 
 suite("ReactNativeDebugConfigProvider", function () {
     function createProvider(reactNativeVersion: string) {
@@ -34,6 +42,45 @@ suite("ReactNativeDebugConfigProvider", function () {
 
         return { provider: new module.ReactNativeDebugConfigProvider(), showErrorMessage };
     }
+
+    test("shows accurate progress in the Expo Web debug wizard", async function () {
+        const provider = new ReactNativeDebugConfigProvider();
+        const selections = [
+            "Debug application",
+            "ExpoWeb",
+            "Edge",
+            "Application in direct mode(Hermes)",
+        ];
+        const progress: Array<[number | undefined, number | undefined]> = [];
+        const showQuickPick = Sinon.stub(
+            MultiStepInput.prototype,
+            "showQuickPick",
+            async ({ items, step, totalSteps }: IQuickPickParameters<vscode.QuickPickItem>) => {
+                const label = selections[progress.length];
+                progress.push([step, totalSteps]);
+                const selection = items.find(item => item.label === label);
+                assert.ok(selection, `Expected quick pick option: ${label}`);
+                return selection;
+            },
+        );
+
+        try {
+            const config = await provider.provideDebugConfigurationSequentially(undefined);
+
+            assert.deepStrictEqual(progress, [
+                [undefined, undefined],
+                [1, undefined],
+                [2, 3],
+                [3, 3],
+            ]);
+            assert.strictEqual(config?.platform, PlatformType.ExpoWeb);
+            assert.strictEqual(config?.browserTarget, BROWSER_TYPES.Edge);
+            assert.strictEqual(config?.type, DEBUG_TYPES.REACT_NATIVE_DIRECT);
+            assert.strictEqual(config?.url, "http://localhost:8081");
+        } finally {
+            showQuickPick.restore();
+        }
+    });
 
     for (const platform of [PlatformType.Android, PlatformType.iOS]) {
         test(`blocks legacy ${platform} debugging on React Native 0.79+`, async function () {

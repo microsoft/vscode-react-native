@@ -34,7 +34,7 @@ export class ConfigurationProviderHelper {
         config: Partial<ILaunchRequestArgs>,
         platformTypePickConfig: DebugConfigurationQuickPickItem[],
         step: number,
-        totalSteps: number,
+        totalSteps?: number,
     ): Promise<Partial<ILaunchRequestArgs>> {
         const pick = await input.showQuickPick<
             DebugConfigurationQuickPickItem,

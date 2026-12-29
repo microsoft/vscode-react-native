@@ -718,11 +718,11 @@ For example:
 
 ## Remote JavaScript Debugging (Deprecated)
 
-Remote JavaScript debugging is deprecated by react-native team from [0.73](https://reactnative.dev/docs/0.75/other-debugging-methods#remote-javascript-debugging-deprecated) and may be removed officially at any time.
+Remote JavaScript Debugging was deprecated in React Native 0.73 and [removed in React Native 0.79](https://reactnative.dev/docs/other-debugging-methods#remote-javascript-debugging-removed). The `Attach to packager`, `Debug Android`, and `Debug iOS` configurations are legacy and only work with React Native versions before 0.79, where Remote JavaScript Debugging is available.
 
-**We strongly recommend to use [Hermes engine and direct debugging](#hermes-engine-and-direct-debugging-recommended) in your application.**
+For React Native 0.79 and later, use the corresponding [Hermes direct debugging](#hermes-engine-and-direct-debugging-recommended) configurations: [Attach to Hermes application](#attach-to-hermes-application), [Debug Android Hermes](#android-hermes-debugging), and [Debug iOS Hermes](#ios-hermes-debugging).
 
-Below config showed classic debug mode in extension. With the version update of react-native, some features of Remote JavaScript Debugging may become unavailable, we will remove it from extension in the future if it's totally removed officially.
+The following is an example of a legacy classic configuration:
 
 ```json
 {
