@@ -5,9 +5,16 @@ import assert = require("assert");
 import * as path from "path";
 import * as fs from "fs";
 import * as vscode from "vscode";
+import * as nls from "vscode-nls";
 import { ErrorHelper } from "../../common/error/errorHelper";
 import { InternalErrorCode } from "../../common/error/internalErrorCode";
 import { ReactNativeCommand } from "./util/reactNativeCommand";
+
+nls.config({
+    messageFormat: nls.MessageFormat.bundle,
+    bundleFormat: nls.BundleFormat.standalone,
+})();
+const localize = nls.loadMessageBundle();
 
 export class runEasBuild extends ReactNativeCommand {
     codeName = "runEasBuild";
@@ -29,9 +36,11 @@ export class runEasBuild extends ReactNativeCommand {
         const workflowFolderPath = path.join(projectRootPath, ".eas", "workflows");
         const workflowFilePath = path.join(workflowFolderPath, "create-production-builds.yml");
 
+        let createdFile = false;
         try {
             if (!fs.existsSync(easJsonPath)) {
                 fs.writeFileSync(easJsonPath, "{}", "utf8");
+                createdFile = true;
             }
         } catch (err) {
             void vscode.window.showErrorMessage(
@@ -56,12 +65,22 @@ jobs:
 `;
 
                 fs.writeFileSync(workflowFilePath, workflowContent, "utf8");
+                createdFile = true;
             }
         } catch (err) {
             void vscode.window.showErrorMessage(
                 "Failed. Please check your permissions or disk status.",
             );
             return;
+        }
+
+        if (!createdFile) {
+            void vscode.window.showInformationMessage(
+                localize(
+                    "EasConfigurationFilesAlreadyExist",
+                    "EAS configuration files already exist. No changes were made.",
+                ),
+            );
         }
     }
 }
