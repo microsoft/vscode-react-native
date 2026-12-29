@@ -36,7 +36,17 @@ export class StartLogCatMonitor extends Command {
         const nodeModulesRoot: string = this.project.getOrUpdateNodeModulesRoot();
         const adbHelper = new AdbHelper(projectPath, nodeModulesRoot);
         const targetManager = new AndroidTargetManager(adbHelper);
-        const target = await targetManager.selectAndPrepareTarget(target => target.isOnline);
+        let target;
+        try {
+            target = await targetManager.selectAndPrepareTarget(target => target.isOnline, {
+                throwOnCancel: true,
+            });
+        } catch (error) {
+            if (error instanceof vscode.CancellationError) {
+                return;
+            }
+            throw error;
+        }
 
         if (!target) {
             void vscode.window.showErrorMessage(
