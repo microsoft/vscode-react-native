@@ -113,6 +113,32 @@ suite("enableExpoHermesCommand", function () {
         assert.strictEqual(writeFileStub.called, false);
     });
 
+    test("should not write app.json when platform selection is cancelled", async function () {
+        writeAppJson(JSON.stringify({ expo: { android: { jsEngine: "jsc" } } }));
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve(undefined));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve("hermes"));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const { EnableExpoHermes } = createCommandModule(showQuickPickStub, writeFileStub);
+
+        await runCommand(EnableExpoHermes);
+
+        assert.strictEqual(writeFileStub.called, false);
+    });
+
+    test("should not write app.json when engine selection is cancelled", async function () {
+        writeAppJson(JSON.stringify({ expo: { android: { jsEngine: "jsc" } } }));
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve("Android"));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve(undefined));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const { EnableExpoHermes } = createCommandModule(showQuickPickStub, writeFileStub);
+
+        await runCommand(EnableExpoHermes);
+
+        assert.strictEqual(writeFileStub.called, false);
+    });
+
     test("should set expo jsEngine when no existing value is present", async function () {
         const appJsonPath = writeAppJson(JSON.stringify({ expo: { name: "Sample" } }, null, 2));
         const showQuickPickStub = Sinon.stub();
@@ -281,6 +307,37 @@ suite("enableExpoHermesCommand", function () {
                 android: {
                     jsEngine: "hermes",
                 },
+            },
+        });
+    });
+
+    test("should update expo.android without changing an earlier nested android section", async function () {
+        const appJsonPath = writeAppJson(
+            JSON.stringify(
+                {
+                    expo: {
+                        extra: { android: { jsEngine: "jsc" } },
+                        android: { jsEngine: "jsc" },
+                    },
+                },
+                null,
+                2,
+            ),
+        );
+        const showQuickPickStub = Sinon.stub();
+        showQuickPickStub.onFirstCall().returns(Promise.resolve("Android"));
+        showQuickPickStub.onSecondCall().returns(Promise.resolve("hermes"));
+        const writeFileStub = Sinon.stub().returns(Promise.resolve());
+        const { EnableExpoHermes } = createCommandModule(showQuickPickStub, writeFileStub);
+
+        await runCommand(EnableExpoHermes);
+
+        assert.strictEqual(writeFileStub.calledOnce, true);
+        assert.strictEqual(writeFileStub.firstCall.args[0], appJsonPath);
+        assert.deepStrictEqual(JSON.parse(writeFileStub.firstCall.args[1]), {
+            expo: {
+                extra: { android: { jsEngine: "jsc" } },
+                android: { jsEngine: "hermes" },
             },
         });
     });
