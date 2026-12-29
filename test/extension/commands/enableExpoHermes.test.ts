@@ -243,7 +243,13 @@ suite("enableExpoHermesCommand", function () {
 
         assert.strictEqual(writeFileStub.calledOnce, true);
         assert.strictEqual(writeFileStub.firstCall.args[0], appJsonPath);
-        assert.strictEqual(writeFileStub.firstCall.args[1].includes('"jsEngine": "hermes"'), true);
+        assert.deepStrictEqual(JSON.parse(writeFileStub.firstCall.args[1]), {
+            expo: {
+                android: {
+                    jsEngine: "hermes",
+                },
+            },
+        });
     });
 
     test("should not update iOS jsEngine when Android is selected", async function () {
